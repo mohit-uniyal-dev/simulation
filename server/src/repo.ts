@@ -12,9 +12,10 @@ import {
 import type { Queryable, Row } from "./db";
 
 const iso = (v: unknown): string | null => (v == null ? null : new Date(v as any).toISOString());
-const json = (v: unknown) => JSON.stringify(v);
 
-function toUser(r: Row): User {
+export const json = (v: unknown) => JSON.stringify(v);
+
+export function toUser(r: Row): User {
   return {
     id: r.id,
     authProvider: r.auth_provider,

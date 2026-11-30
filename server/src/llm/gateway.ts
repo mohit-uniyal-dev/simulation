@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { AI_CONTRACTS, SAFETY_BLOCK, type AiContractName, type AiInput, type AiOutput } from "@sim/shared";
+import {
+  AI_CONTRACTS,
+  DAILY_LLM_CAPS,
+  SAFETY_BLOCK,
+  type AiContractName,
+  type AiInput,
+  type AiOutput,
+} from "@sim/shared";
 import { config } from "../config";
 import { AnthropicProvider } from "./anthropic";
 import { MockProvider } from "./mock";
@@ -16,7 +23,53 @@ export class GenerationFailedError extends Error {
   }
 }
 
+/** The user has used up today's calls for this contract. Callers fall back exactly as for a failure. */
+export class BudgetExceededError extends GenerationFailedError {
+  constructor(contract: AiContractName) {
+    super(contract, "daily call cap reached");
+  }
+}
+
+export interface CallMeta {
+  userId?: string;
+  characterId?: string;
+}
+
+export interface LlmCallRecord extends CallMeta {
+  contract: AiContractName;
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  estimated: boolean;
+  costUsd: number;
+  ok: boolean;
+  at: Date;
+}
+
+/** Where calls are logged and counted. Backed by the llm_calls table in the server. */
+export interface UsageStore {
+  record(call: LlmCallRecord): Promise<void>;
+  countSince(userId: string, contract: AiContractName, since: Date): Promise<number>;
+}
+
+/** USD per million tokens. List prices; update when the model or pricing changes. */
+const PRICES: Record<string, { input: number; output: number }> = {
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+};
+
+export function costUsd(model: string, inputTokens: number, outputTokens: number): number {
+  const price = PRICES[model] ?? PRICES["claude-haiku-5-5"]!;
+  return (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
+}
+
+/** Rough token count for providers that report no usage (about 4 characters per token). */
+const estimateTokens = (text: string) => Math.ceil(text.length / 4);
+
 const MAX_ATTEMPTS = 2; // first try plus one retry
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Pulls the JSON object out of a model reply, tolerating code fences and stray prose. */
 export function extractJson(text: string): unknown {
@@ -26,20 +79,52 @@ export function extractJson(text: string): unknown {
   return JSON.parse(text.slice(start, end + 1));
 }
 
+export interface GatewayOptions {
+  log?: (msg: string) => void;
+  usage?: UsageStore;
+  now?: () => Date;
+  /** Model name used for pricing and logging. */
+  model?: string;
+  caps?: Partial<Record<AiContractName, number>>;
+}
+
 /**
- * The single path for every LLM call: adds the safety block, validates input and
- * output against the shared contract schemas, checks content safety, retries once.
+ * The single path for every LLM call: enforces per-user daily caps, adds the safety
+ * block, validates input and output against the shared contract schemas, checks
+ * content safety, retries once, and logs the cost of every provider call.
  * Callers decide the fallback when GenerationFailedError is thrown.
  */
 export class LlmGateway {
+  private log: (msg: string) => void;
+  private usage?: UsageStore;
+  private now: () => Date;
+  private model: string;
+  private caps: Record<AiContractName, number>;
+
   constructor(
     readonly provider: LlmProvider,
-    private log: (msg: string) => void = () => {},
-  ) {}
+    opts: GatewayOptions = {},
+  ) {
+    this.log = opts.log ?? (() => {});
+    this.usage = opts.usage;
+    this.now = opts.now ?? (() => new Date());
+    this.model = opts.model ?? config.llmModel;
+    this.caps = { ...DAILY_LLM_CAPS, ...opts.caps };
+  }
 
-  async call<N extends AiContractName>(name: N, input: AiInput<N>): Promise<AiOutput<N>> {
+  async call<N extends AiContractName>(
+    name: N,
+    input: AiInput<N>,
+    meta: CallMeta = {},
+  ): Promise<AiOutput<N>> {
     const instructions = CONTRACT_INSTRUCTIONS[name];
     if (!instructions) throw new Error(`No prompt defined for ${name}`);
+
+    if (this.usage && meta.userId) {
+      const since = new Date(this.now().getTime() - DAY_MS);
+      const used = await this.usage.countSince(meta.userId, name, since);
+      if (used >= this.caps[name]) throw new BudgetExceededError(name);
+    }
 
     const contract = AI_CONTRACTS[name];
     const parsedInput = contract.input.parse(input);
@@ -53,27 +138,42 @@ export class LlmGateway {
         attempt === 1
           ? baseUser
           : `${baseUser}\n\nYour previous reply was rejected for this reason:\n${reason}\nReturn a corrected JSON object only.`;
+      let text = "";
+      let usage: { inputTokens: number; outputTokens: number } | undefined;
+      let result: AiOutput<N> | undefined;
       try {
-        const { text, usage } = await this.provider.complete({
+        ({ text, usage } = await this.provider.complete({
           contract: name,
           system,
           user,
           input: parsedInput,
-        });
-        const result = outputSchema.safeParse(extractJson(text));
-        if (!result.success) {
-          reason = z.prettifyError(result.error);
-        } else if (findUnsafeText(result.data)) {
-          reason = "The content broke the safety rules about self-harm.";
-        } else {
-          this.log(
-            `llm ${name} ok provider=${this.provider.name} attempt=${attempt}` +
-              (usage ? ` in=${usage.inputTokens} out=${usage.outputTokens}` : ""),
-          );
-          return result.data;
-        }
+        }));
+        const parsed = outputSchema.safeParse(extractJson(text));
+        if (!parsed.success) reason = z.prettifyError(parsed.error);
+        else if (findUnsafeText(parsed.data)) reason = "The content broke the safety rules about self-harm.";
+        else result = parsed.data;
       } catch (err) {
         reason = err instanceof Error ? err.message : String(err);
+      }
+
+      const inputTokens = usage?.inputTokens ?? estimateTokens(system + user);
+      const outputTokens = usage?.outputTokens ?? estimateTokens(text);
+      await this.usage?.record({
+        ...meta,
+        contract: name,
+        provider: this.provider.name,
+        model: this.model,
+        inputTokens,
+        outputTokens,
+        estimated: !usage,
+        costUsd: costUsd(this.model, inputTokens, outputTokens),
+        ok: result !== undefined,
+        at: this.now(),
+      });
+
+      if (result !== undefined) {
+        this.log(`llm ${name} ok attempt=${attempt} in=${inputTokens} out=${outputTokens}`);
+        return result;
       }
       this.log(`llm ${name} attempt=${attempt} rejected: ${reason}`);
     }

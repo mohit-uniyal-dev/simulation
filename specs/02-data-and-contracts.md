@@ -75,9 +75,9 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 | createdAt | timestamp | |
 
 ### Event (timeline / journal)
-`id, characterId, simMinutes, simDay, activityType, sceneKey, title, narrative?, statDeltas, importance (1–5), kind (routine|notable|decision_result|nudge_result|death), decisionId?`
+`id, characterId, simMinutes, simDay, activityType?, sceneKey?, location?, withNpcIds[], title, narrative?, statDeltas, importance (1–5), kind (routine|notable|decision_result|nudge_result|death), decisionId?`
 
-`narrative` is null until `NarrateMoment` fills it on first view.
+`narrative` is null until `NarrateMoment` fills it on first view. Events scheduled by a day plan are stored with `applied = false` (server-only column) until the engine reaches their minute and applies their stat changes.
 
 ### Decision (crossroads)
 | Field | Type | Notes |
@@ -97,17 +97,33 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 ### Memory
 `id, characterId, level (day|week|chapter), fromSimDay, toSimDay, summary`
 
-Prompts receive: `LifeStory.facts`, the latest chapter memory, the latest 2 week memories, and the latest 3 day memories.
+Day-plan prompts receive: `LifeStory.facts`, the current chapter title, the latest 2 week memories, and the titles of notable events from the last 3 game days. In the demo, week memories come from `GenerateRecap`; `SummarizeMemory` rollups are not wired yet.
+
+### Recap (server-side)
+`id, characterId, fromSimDay, toSimDay, stateBefore, stateAfter, headline?, highlights?, seen, createdAt`
+
+Created when more than one skipped game day is resolved. Content is generated on the first `GET /recap`, which also marks it seen.
+
+### LlmCall (server-side cost log)
+`id, userId, characterId?, contract, provider, model, inputTokens, outputTokens, estimated, costUsd, ok, createdAt`
+
+One row per provider call, including retries. `estimated` is true when token counts were derived from text length.
 
 ## 3. Engine rules (deterministic, no LLM)
 
-- **Advance:** on any read, resolve from `lastAdvancedSimMinutes` to now. Apply each plan block's fixed per-activity need deltas and emit `Event` rows.
-- **Skipped game days** (no plan was generated because nobody was watching) are resolved from the character's routine template, with expired decisions auto-resolved to `defaultOptionId`. No LLM calls are made for skipped days.
-- **Mortality check**, once per resolved game day:
-  - `healthRisk` rises with age, low `health`, `lowNeedsStreakDays`, and `healthRiskDelta` from decisions.
-  - Death occurs when a seeded random draw falls below the daily risk, when a decision consequence is `fatal`, or at the hard age cap.
-  - On death: set `status = deceased`, `diedAtSimMinutes`, `causeOfDeath`; stop advancing; call `GenerateObituary` on next open.
-- Random draws are seeded by `(characterId, simDay)` so results are reproducible and testable.
+- **Advance:** on any read, resolve from `lastAdvancedSimMinutes` to now, one game minute at a time in integer units, so resolving a span in one step or many gives identical results.
+- **Needs:** each activity type has fixed per-hour changes to energy, hunger, mood, health, social and money. Hunger below 15, energy below 10 or mood below 10 wears health down.
+- **Observed days** have a stored `DayPlan`: every block emits a routine `Event`.
+- **Skipped game days** (no plan, because nobody was watching) use the routine template and emit no routine events. Each has a 12% seeded chance of one notable happening from a fixed list. No LLM calls are made for skipped days.
+- **Expired decisions** resolve to `defaultOptionId` with a fixed consequence by risk level. This is never fatal.
+- **Mortality check**, once per completed game day, using one seeded draw:
+  - A day is critical if hunger < 15, energy < 15 or health < 20. Consecutive critical days count in `lowNeedsStreakDays`.
+  - `healthRisk` grows on critical and low-health days, decays on healthy days, and is changed by `healthRiskDelta` from decisions.
+  - Daily risk is the sum of: neglect (from a streak of 3 or more days; certain at 5 days with health at 0), illness (`healthRisk` × 0.04), accident (scaled by the `riskTolerance` trait), and age (annual hazard `0.0003 × e^(0.09 × (age − 20))`, spread over 25 days).
+  - The age cap is 95: a character who reaches it dies of `old_age` at the end of that day.
+  - A player choice kills only when the consequence is `fatal` and the chosen option was `high` risk; the cause is `risky_decision`.
+  - On death: set `status = deceased`, `diedAtSimMinutes`, `causeOfDeath`; clear the user's active character; close pending decisions; stop advancing. `GenerateObituary` runs on the first `GET /obituary`.
+- Random draws are seeded by `(characterId, simDay, purpose)` so results are reproducible and testable.
 
 ## 4. AI contracts
 
@@ -205,10 +221,21 @@ Target: inactive users cost $0; active users stay under about $0.15 per month.
 At 60 game days per real day, one plan per elapsed game day would mean about 1,800 plan calls a month, which cannot fit the target. So:
 
 - `GenerateDayPlan` runs only for the game day in progress when the user opens the app, cached per `(characterId, simDay)`.
-- Hard cap: 4 plan generations per user per real day; beyond that the routine template is used.
-- All skipped days use the deterministic engine plus one `GenerateRecap` call.
+- All skipped days use the deterministic engine.
 - Nothing runs for users who do not open the app. Notifications for pending decisions are scheduled at plan-generation time, not by a polling job.
-- Use a small, fast model tier. The exact per-call cost must be measured in Milestone 2 and the caps adjusted to hit the target.
+- Use a small, fast model tier (default `claude-haiku-5-5`).
+- The gateway enforces caps per user per rolling 24 real hours. Past a cap, the caller uses its deterministic fallback:
+
+| Contract | Cap per day | Fallback |
+|---|---|---|
+| `GenerateDayPlan` | 4 | routine template plus one decision from a static pool |
+| `NarrateMoment` | 4 (one batch of up to 10 events per timeline request) | template sentence |
+| `ResolveDecision` | 6 | fixed consequence by risk level |
+| `GenerateRecap` | 1 | highlights built from stored event titles |
+| `GenerateObituary` | 2 | template obituary |
+| `GenerateLifeStory` | 6 | none: the request fails with `generation_failed` |
+
+- Milestone 2 estimate for an active month (4 opens a day, mock output sizes, about 4 characters per token, Haiku 5.5 list price): about $0.09. This must be re-measured with the real model, whose reasoning tokens are not included in the estimate.
 
 ## 6. REST API
 
@@ -231,6 +258,7 @@ Auth: bearer token on every request. Every `GET` under a character first advance
 | `POST /characters/:id/pause`, `/resume` | pause the clock | `{ character }` |
 | `DELETE /characters/:id`, `DELETE /me` | deletion | `204` |
 | `PUT /me/notifications` | prefs and push token | `{ notificationPrefs }` |
+| `POST /dev/characters/:id/time-travel` | development only; body `{ realMinutes }` | `{ character }` |
 
 Errors: `{ error: { code, message } }`. Codes: `not_found`, `forbidden`, `decision_expired`, `character_deceased`, `reroll_limit`, `active_character_exists`, `generation_failed`.
 

@@ -106,6 +106,9 @@ export const UpdateNotificationsRequestSchema = z.object({
 });
 export const NotificationsResponseSchema = z.object({ notificationPrefs: NotificationPrefsSchema });
 
+// POST /dev/characters/:id/time-travel (development only)
+export const TimeTravelRequestSchema = z.object({ realMinutes: z.number().positive().max(60 * 24 * 365) });
+
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export type CreateCharacterRequest = z.infer<typeof CreateCharacterRequestSchema>;

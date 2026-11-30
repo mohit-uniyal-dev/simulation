@@ -3,32 +3,27 @@ import { z } from "zod";
 import {
   CharacterDraftResponseSchema,
   CharacterResponseSchema,
+  ChooseDecisionRequestSchema,
+  ChooseDecisionResponseSchema,
   CreateCharacterRequestSchema,
+  DecisionsResponseSchema,
   IdSchema,
   NowResponseSchema,
+  ObituaryResponseSchema,
+  RecapResponseSchema,
   SessionResponseSchema,
-  ageYearsAt,
-  minuteOfDay,
-  simDayOf,
-  simMinutesAt,
+  TimeTravelRequestSchema,
+  TimelineQuerySchema,
+  TimelineResponseSchema,
   type Character,
-  type CurrentActivity,
-  type ErrorCode,
-  type PlanBlock,
 } from "@sim/shared";
 import type { Db } from "./db";
+import { HttpError } from "./errors";
 import { GenerationFailedError, type LlmGateway } from "./llm/gateway";
 import * as repo from "./repo";
+import { SimService } from "./sim/service";
 
-export class HttpError extends Error {
-  constructor(
-    public status: number,
-    public code: ErrorCode,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { HttpError };
 
 export interface AppDeps {
   db: Db;
@@ -36,27 +31,16 @@ export interface AppDeps {
   /** Injectable clock so tests can move real time. */
   now?: () => Date;
   logger?: boolean;
+  /** Enables /dev routes such as time travel. Never enable in production. */
+  devRoutes?: boolean;
 }
 
-/** Stub for Milestone 1: the activity comes straight from the routine template. */
-function activityFromRoutine(blocks: PlanBlock[], simMinutes: number): CurrentActivity | null {
-  const minute = minuteOfDay(simMinutes);
-  const dayStart = simMinutes - minute;
-  const block = blocks.find((b) => minute >= b.startMin && minute < b.endMin);
-  if (!block) return null;
-  return {
-    type: block.activityType,
-    location: block.location,
-    sceneKey: block.sceneKey,
-    withNpcIds: block.withNpcIds,
-    startedAt: dayStart + block.startMin,
-    endsAt: dayStart + block.endMin,
-  };
-}
+type IdParams = { Params: { id: string } };
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { db, gateway } = deps;
   const now = deps.now ?? (() => new Date());
+  const service = new SimService(db, gateway, now);
   const app = Fastify({ logger: deps.logger ?? false });
 
   app.setErrorHandler((err, _req, reply) => {
@@ -85,11 +69,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // Auth stub: every request is the dev user. Real auth replaces this later.
   const currentUser = () => repo.ensureDevUser(db, now());
 
-  async function ownedCharacter(id: string, userId: string): Promise<Character> {
+  async function ownedCharacter(id: string): Promise<Character> {
+    const user = await currentUser();
     if (!IdSchema.safeParse(id).success) throw new HttpError(404, "not_found", "Character not found");
     const character = await repo.getCharacter(db, id);
     if (!character) throw new HttpError(404, "not_found", "Character not found");
-    if (character.userId !== userId) throw new HttpError(403, "forbidden", "Not your character");
+    if (character.userId !== user.id) throw new HttpError(403, "forbidden", "Not your character");
     return character;
   }
 
@@ -99,21 +84,26 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     SessionResponseSchema.parse({ token: "dev", user: await currentUser() }),
   );
 
+  // ---------- Character setup ----------
+
   app.post("/characters", async (req, reply) => {
     const body = CreateCharacterRequestSchema.parse(req.body);
     const user = await currentUser();
     if (user.activeCharacterId) {
-      throw new HttpError(409, "active_character_exists", "You already have an active character");
+      // The active character may have died since the last read.
+      await service.sync(user.activeCharacterId);
+      if ((await currentUser()).activeCharacterId) {
+        throw new HttpError(409, "active_character_exists", "You already have an active character");
+      }
     }
 
     let story;
     try {
-      story = await gateway.call("GenerateLifeStory", {
-        name: body.name,
-        gender: body.gender,
-        startAgeYears: body.startAgeYears,
-        traits: body.traits,
-      });
+      story = await gateway.call(
+        "GenerateLifeStory",
+        { name: body.name, gender: body.gender, startAgeYears: body.startAgeYears, traits: body.traits },
+        { userId: user.id },
+      );
     } catch (err) {
       if (err instanceof GenerationFailedError) {
         req.log.error(err);
@@ -126,9 +116,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return reply.status(201).send(CharacterDraftResponseSchema.parse(created));
   });
 
-  app.post<{ Params: { id: string } }>("/characters/:id/confirm", async (req) => {
+  app.post<IdParams>("/characters/:id/confirm", async (req) => {
+    const character = await ownedCharacter(req.params.id);
     const user = await currentUser();
-    const character = await ownedCharacter(req.params.id, user.id);
     if (character.status !== "draft") {
       throw new HttpError(400, "bad_request", "Only a draft character can be confirmed");
     }
@@ -143,39 +133,68 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return CharacterResponseSchema.parse({ character: active });
   });
 
-  app.get<{ Params: { id: string } }>("/characters/:id/now", async (req) => {
-    const user = await currentUser();
-    const character = await ownedCharacter(req.params.id, user.id);
-    const [story, state] = await Promise.all([
-      repo.getLifeStory(db, character.id),
-      repo.getSimState(db, character.id),
-    ]);
-    if (!story || !state) throw new HttpError(404, "not_found", "Character data is incomplete");
+  // ---------- Reads: each one first advances the simulation to now ----------
 
-    let simMinutes = simMinutesAt(
-      {
-        simStartedAt: character.simStartedAt ? new Date(character.simStartedAt) : null,
-        totalPausedMs: character.totalPausedMs,
-        pausedAt: character.pausedAt ? new Date(character.pausedAt) : null,
-      },
-      now(),
-    );
-    if (character.diedAtSimMinutes != null) simMinutes = Math.min(simMinutes, character.diedAtSimMinutes);
-    const simDay = simDayOf(simMinutes);
-    const living = character.status === "active" || character.status === "paused";
-
-    return NowResponseSchema.parse({
-      simMinutes,
-      simDay,
-      ageYears: ageYearsAt(character.startAgeYears, simDay),
-      status: character.status,
-      currentActivity: living ? activityFromRoutine(story.routineTemplate, simMinutes) : null,
-      needs: state.needs,
-      money: state.money,
-      pendingDecisions: [],
-      recapAvailable: false,
-    });
+  app.get<IdParams>("/characters/:id/now", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    return NowResponseSchema.parse(await service.getNow(character.id));
   });
+
+  app.get<IdParams>("/characters/:id/timeline", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    const query = TimelineQuerySchema.parse(req.query);
+    return TimelineResponseSchema.parse(
+      await service.getTimeline(character.id, query.beforeSimMinutes, query.limit),
+    );
+  });
+
+  app.get<IdParams>("/characters/:id/recap", async (req, reply) => {
+    const character = await ownedCharacter(req.params.id);
+    const recap = await service.getRecap(character.id);
+    if (!recap) return reply.status(204).send();
+    return RecapResponseSchema.parse(recap);
+  });
+
+  app.get<IdParams>("/characters/:id/decisions", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    return DecisionsResponseSchema.parse({ decisions: await service.getDecisions(character.id) });
+  });
+
+  app.get<IdParams>("/characters/:id/obituary", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    return ObituaryResponseSchema.parse(await service.getObituary(character.id));
+  });
+
+  // ---------- Writes ----------
+
+  app.post<IdParams>("/decisions/:id/choose", async (req) => {
+    const body = ChooseDecisionRequestSchema.parse(req.body);
+    if (!IdSchema.safeParse(req.params.id).success) {
+      throw new HttpError(404, "not_found", "Decision not found");
+    }
+    const user = await currentUser();
+    return ChooseDecisionResponseSchema.parse(await service.choose(req.params.id, body.optionId, user.id));
+  });
+
+  app.post<IdParams>("/characters/:id/pause", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    return CharacterResponseSchema.parse({ character: await service.pause(character.id) });
+  });
+
+  app.post<IdParams>("/characters/:id/resume", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    return CharacterResponseSchema.parse({ character: await service.resume(character.id) });
+  });
+
+  if (deps.devRoutes) {
+    app.post<IdParams>("/dev/characters/:id/time-travel", async (req) => {
+      const character = await ownedCharacter(req.params.id);
+      const body = TimeTravelRequestSchema.parse(req.body);
+      return CharacterResponseSchema.parse({
+        character: await service.timeTravel(character.id, body.realMinutes),
+      });
+    });
+  }
 
   return app;
 }

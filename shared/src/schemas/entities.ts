@@ -229,6 +229,8 @@ export const EventSchema = z.object({
   simDay: z.number().int().min(0),
   activityType: ActivityTypeSchema.nullable(),
   sceneKey: SceneKeySchema.nullable(),
+  location: z.string().nullable(),
+  withNpcIds: z.array(z.string()),
   title: z.string().min(1),
   narrative: z.string().nullable(),
   statDeltas: StatDeltasSchema,

@@ -4,6 +4,22 @@ export const SIM_MINUTES_PER_DAY = 1440;
 /** One game year is 25 game days (10 real hours): age 22 to 80 takes about 24 real days. */
 export const GAME_DAYS_PER_YEAR = 25;
 export const DEFAULT_START_AGE_YEARS = 22;
+/** A character who reaches this age dies of old age at the end of that game day. */
+export const HARD_AGE_CAP_YEARS = 95;
+
+/**
+ * Maximum LLM calls per user per rolling 24 real hours, by contract.
+ * Past the cap the caller uses its deterministic fallback.
+ */
+export const DAILY_LLM_CAPS = {
+  GenerateLifeStory: 6,
+  GenerateDayPlan: 4,
+  NarrateMoment: 4,
+  ResolveDecision: 6,
+  GenerateRecap: 1,
+  GenerateObituary: 2,
+  SummarizeMemory: 0,
+} as const;
 export const MAX_REROLLS = 2;
 
 export const ACTIVITY_TYPES = [

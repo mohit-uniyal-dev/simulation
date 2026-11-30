@@ -4,3 +4,8 @@ node_modules/
 dist/
 .expo/
 *.log
+build/
+web-build/
+coverage/
+.pglite/
+*.tsbuildinfo

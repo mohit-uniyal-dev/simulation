@@ -1,0 +1,321 @@
+import { z } from "zod";
+import {
+  ACTIVITY_TYPES,
+  CAUSE_OF_DEATH_CATEGORIES,
+  SCENE_KEYS,
+  SIM_MINUTES_PER_DAY,
+} from "../constants";
+
+export const IdSchema = z.uuid();
+export const TimestampSchema = z.iso.datetime({ offset: true });
+export const ActivityTypeSchema = z.enum(ACTIVITY_TYPES);
+export const SceneKeySchema = z.enum(SCENE_KEYS);
+
+const scale = z.number().int().min(1).max(5);
+const need = z.number().min(0).max(100);
+
+// ---------- User ----------
+
+export const NotificationPrefsSchema = z.object({
+  enabled: z.boolean().default(true),
+  quietHours: z
+    .object({ start: z.string(), end: z.string() })
+    .default({ start: "22:00", end: "08:00" }),
+  maxPerDay: z.number().int().min(0).max(20).default(4),
+});
+
+export const UserSchema = z.object({
+  id: IdSchema,
+  authProvider: z.string(),
+  authSubject: z.string(),
+  timezone: z.string(),
+  notificationPrefs: NotificationPrefsSchema,
+  activeCharacterId: IdSchema.nullable(),
+  createdAt: TimestampSchema,
+});
+
+// ---------- Character ----------
+
+export const TraitsSchema = z.object({
+  temperament: scale,
+  ambition: scale,
+  sociability: scale,
+  riskTolerance: scale,
+  healthHabits: scale,
+  values: z.array(z.string().min(1)).min(1).max(5),
+  interests: z.array(z.string().min(1)).min(1).max(8),
+  background: z.string().min(1).max(300),
+});
+
+export const AvatarSchema = z.object({
+  body: z.string(),
+  skin: z.string(),
+  hair: z.string(),
+  hairColor: z.string(),
+  outfit: z.string(),
+  accessory: z.string().nullable().default(null),
+});
+
+export const CharacterStatusSchema = z.enum(["draft", "active", "paused", "deceased"]);
+
+export const CauseOfDeathSchema = z.object({
+  category: z.enum(CAUSE_OF_DEATH_CATEGORIES),
+  description: z.string().min(1),
+});
+
+/** Output of GenerateObituary, stored on the character. */
+export const EndingSummarySchema = z.object({
+  headline: z.string().min(1),
+  obituary: z.string().min(1),
+  highlights: z
+    .array(z.object({ ageYears: z.number().int(), title: z.string(), text: z.string() }))
+    .min(1)
+    .max(8),
+  stats: z.object({
+    yearsLived: z.number().int().min(0),
+    careers: z.array(z.string()),
+    closestPerson: z.string(),
+    biggestRisk: z.string(),
+  }),
+  legacyHook: z.string(),
+});
+
+export const CharacterSchema = z.object({
+  id: IdSchema,
+  userId: IdSchema,
+  parentCharacterId: IdSchema.nullable(),
+  name: z.string().min(1).max(60),
+  gender: z.string().min(1).max(30),
+  startAgeYears: z.number().int().min(18).max(70),
+  traits: TraitsSchema,
+  avatar: AvatarSchema,
+  portraitUrl: z.string().nullable(),
+  status: CharacterStatusSchema,
+  simStartedAt: TimestampSchema.nullable(),
+  totalPausedMs: z.number().int().min(0),
+  pausedAt: TimestampSchema.nullable(),
+  rerollsUsed: z.number().int().min(0),
+  diedAtSimMinutes: z.number().int().nullable(),
+  causeOfDeath: CauseOfDeathSchema.nullable(),
+  endingSummary: EndingSummarySchema.nullable(),
+});
+
+// ---------- Plan blocks (shared by routine templates and day plans) ----------
+
+export const PlanBlockSchema = z
+  .object({
+    startMin: z.number().int().min(0).max(SIM_MINUTES_PER_DAY),
+    endMin: z.number().int().min(0).max(SIM_MINUTES_PER_DAY),
+    activityType: ActivityTypeSchema,
+    location: z.string().min(1),
+    sceneKey: SceneKeySchema,
+    withNpcIds: z.array(z.string()).default([]),
+    note: z.string().default(""),
+  })
+  .refine((b) => b.endMin > b.startMin, "endMin must be after startMin");
+
+/** Blocks must start at 0, end at 1440, and be contiguous. */
+export function blocksCoverDay(blocks: { startMin: number; endMin: number }[]): boolean {
+  if (blocks.length === 0) return false;
+  let cursor = 0;
+  for (const b of blocks) {
+    if (b.startMin !== cursor) return false;
+    cursor = b.endMin;
+  }
+  return cursor === SIM_MINUTES_PER_DAY;
+}
+
+export const DayBlocksSchema = z
+  .array(PlanBlockSchema)
+  .refine(blocksCoverDay, "blocks must cover 0-1440 in order with no gaps or overlaps");
+
+// ---------- LifeStory ----------
+
+export const LifeFactsSchema = z.object({
+  occupation: z.string().min(1),
+  employer: z.string(),
+  home: z.string().min(1),
+  city: z.string().min(1),
+  routines: z.array(z.string()),
+  goals: z.array(z.string()).min(1),
+  fears: z.array(z.string()),
+});
+
+export const LifeStorySchema = z.object({
+  characterId: IdSchema,
+  backstory: z.string().min(1),
+  facts: LifeFactsSchema,
+  chapter: z.string().min(1),
+  routineTemplate: DayBlocksSchema,
+});
+
+// ---------- Npc ----------
+
+export const NpcRoleSchema = z.enum(["family", "partner", "friend", "colleague", "rival", "other"]);
+
+export const NpcSchema = z.object({
+  id: IdSchema,
+  characterId: IdSchema,
+  name: z.string().min(1),
+  role: NpcRoleSchema,
+  affinity: z.number().int().min(-100).max(100),
+  summary: z.string(),
+  alive: z.boolean(),
+});
+
+// ---------- SimState ----------
+
+export const NeedsSchema = z.object({
+  energy: need,
+  hunger: need,
+  mood: need,
+  health: need,
+  social: need,
+});
+
+/** Signed changes to needs and money. Omitted keys mean no change. */
+export const StatDeltasSchema = z.object({
+  energy: z.number().optional(),
+  hunger: z.number().optional(),
+  mood: z.number().optional(),
+  health: z.number().optional(),
+  social: z.number().optional(),
+  money: z.number().optional(),
+});
+
+export const CurrentActivitySchema = z.object({
+  type: ActivityTypeSchema,
+  location: z.string(),
+  sceneKey: SceneKeySchema,
+  withNpcIds: z.array(z.string()),
+  startedAt: z.number().int(),
+  endsAt: z.number().int(),
+});
+
+export const SimStateSchema = z.object({
+  characterId: IdSchema,
+  lastAdvancedSimMinutes: z.number().int().min(0),
+  currentActivity: CurrentActivitySchema.nullable(),
+  needs: NeedsSchema,
+  money: z.number().int(),
+  healthRisk: z.number().min(0).max(1),
+  lowNeedsStreakDays: z.number().int().min(0),
+});
+
+// ---------- DayPlan ----------
+
+export const DayPlanSchema = z.object({
+  characterId: IdSchema,
+  simDay: z.number().int().min(0),
+  source: z.enum(["llm", "template"]),
+  blocks: DayBlocksSchema,
+  createdAt: TimestampSchema,
+});
+
+// ---------- Event ----------
+
+export const EventKindSchema = z.enum([
+  "routine",
+  "notable",
+  "decision_result",
+  "nudge_result",
+  "death",
+]);
+
+export const EventSchema = z.object({
+  id: IdSchema,
+  characterId: IdSchema,
+  simMinutes: z.number().int().min(0),
+  simDay: z.number().int().min(0),
+  activityType: ActivityTypeSchema.nullable(),
+  sceneKey: SceneKeySchema.nullable(),
+  title: z.string().min(1),
+  narrative: z.string().nullable(),
+  statDeltas: StatDeltasSchema,
+  importance: z.number().int().min(1).max(5),
+  kind: EventKindSchema,
+  decisionId: IdSchema.nullable(),
+});
+
+// ---------- Decision ----------
+
+export const RiskSchema = z.enum(["low", "medium", "high"]);
+
+export const DecisionOptionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  risk: RiskSchema,
+  hint: z.string(),
+});
+
+export const DecisionConsequenceSchema = z.object({
+  narrative: z.string().min(1),
+  statDeltas: StatDeltasSchema,
+  npcAffinityDeltas: z.array(z.object({ npcId: z.string(), delta: z.number().int() })),
+  factChanges: LifeFactsSchema.partial(),
+  healthRiskDelta: z.number().min(-1).max(1),
+  fatal: z.boolean(),
+});
+
+export const DecisionSchema = z
+  .object({
+    id: IdSchema,
+    characterId: IdSchema,
+    simDay: z.number().int().min(0),
+    prompt: z.string().min(1),
+    options: z.array(DecisionOptionSchema).min(2).max(3),
+    defaultOptionId: z.string(),
+    createdAtSimMinutes: z.number().int(),
+    expiresAtSimMinutes: z.number().int(),
+    status: z.enum(["pending", "chosen", "expired_auto"]),
+    chosenOptionId: z.string().nullable(),
+    consequence: DecisionConsequenceSchema.nullable(),
+  })
+  .refine(
+    (d) => d.options.some((o) => o.id === d.defaultOptionId),
+    "defaultOptionId must match one of the options",
+  );
+
+// ---------- Nudge / Memory ----------
+
+export const NudgeSchema = z.object({
+  id: IdSchema,
+  characterId: IdSchema,
+  text: z.string().min(1),
+  createdAtSimMinutes: z.number().int(),
+  outcome: z.enum(["followed", "ignored"]),
+  eventId: IdSchema.nullable(),
+});
+
+export const MemorySchema = z.object({
+  id: IdSchema,
+  characterId: IdSchema,
+  level: z.enum(["day", "week", "chapter"]),
+  fromSimDay: z.number().int(),
+  toSimDay: z.number().int(),
+  summary: z.string().min(1),
+});
+
+// ---------- Types ----------
+
+export type User = z.infer<typeof UserSchema>;
+export type Traits = z.infer<typeof TraitsSchema>;
+export type Avatar = z.infer<typeof AvatarSchema>;
+export type Character = z.infer<typeof CharacterSchema>;
+export type CauseOfDeath = z.infer<typeof CauseOfDeathSchema>;
+export type EndingSummary = z.infer<typeof EndingSummarySchema>;
+export type PlanBlock = z.infer<typeof PlanBlockSchema>;
+export type LifeFacts = z.infer<typeof LifeFactsSchema>;
+export type LifeStory = z.infer<typeof LifeStorySchema>;
+export type Npc = z.infer<typeof NpcSchema>;
+export type Needs = z.infer<typeof NeedsSchema>;
+export type StatDeltas = z.infer<typeof StatDeltasSchema>;
+export type CurrentActivity = z.infer<typeof CurrentActivitySchema>;
+export type SimState = z.infer<typeof SimStateSchema>;
+export type DayPlan = z.infer<typeof DayPlanSchema>;
+export type SimEvent = z.infer<typeof EventSchema>;
+export type DecisionOption = z.infer<typeof DecisionOptionSchema>;
+export type DecisionConsequence = z.infer<typeof DecisionConsequenceSchema>;
+export type Decision = z.infer<typeof DecisionSchema>;
+export type Nudge = z.infer<typeof NudgeSchema>;
+export type Memory = z.infer<typeof MemorySchema>;

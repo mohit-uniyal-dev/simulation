@@ -1,5 +1,8 @@
 import type {
   CharacterDraftResponse,
+  ChooseDecisionResponse,
+  ObituaryResponse,
+  RecapResponse,
   CharacterResponse,
   CreateCharacterRequest,
   LifeStory,
@@ -61,6 +64,11 @@ export const api = {
       "GET",
       `/characters/${id}/timeline?limit=30${beforeSimMinutes === undefined ? "" : `&beforeSimMinutes=${beforeSimMinutes}`}`,
     ),
+  choose: (decisionId: string, optionId: string) =>
+    request<ChooseDecisionResponse>("POST", `/decisions/${decisionId}/choose`, { optionId }),
+  /** Null when there is nothing to recap. */
+  recap: (id: string) => request<RecapResponse | null>("GET", `/characters/${id}/recap`),
+  obituary: (id: string) => request<ObituaryResponse>("GET", `/characters/${id}/obituary`),
   pause: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/pause`),
   resume: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/resume`),
   timeTravel: (id: string, realMinutes: number) =>

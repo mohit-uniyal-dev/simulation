@@ -118,3 +118,4 @@ export type NowResponse = z.infer<typeof NowResponseSchema>;
 export type TimelineResponse = z.infer<typeof TimelineResponseSchema>;
 export type RecapResponse = z.infer<typeof RecapResponseSchema>;
 export type ObituaryResponse = z.infer<typeof ObituaryResponseSchema>;
+export type ChooseDecisionResponse = z.infer<typeof ChooseDecisionResponseSchema>;

@@ -176,16 +176,20 @@ function mockResolve(input: {
   const option = input.decision.options.find((o) => o.id === input.chosenOptionId)!;
   const r = seededRng(input.decision.prompt, option.id)();
   if (option.risk === "high") {
-    const bad = r < 0.5;
+    // MOCK_HIGH_RISK=fatal makes every high-risk choice end the life, for demo walkthroughs.
+    const forcedFatal = process.env.MOCK_HIGH_RISK === "fatal";
+    const bad = forcedFatal || r < 0.5;
     return {
-      narrative: bad
+      narrative: forcedFatal
+        ? `"${option.label}" went terribly wrong. There was no time to react, and nothing anyone could have done.`
+        : bad
         ? `"${option.label}" went badly. It ended with a hard landing, a sore week and a lesson learned the painful way.`
         : `"${option.label}" paid off. It was reckless and exhilarating, and it worked out this time.`,
       statDeltas: bad ? { health: -20, mood: -10, energy: -10 } : { mood: 15, energy: -10 },
       npcAffinityDeltas: [],
       factChanges: {},
       healthRiskDelta: bad ? 0.1 : 0.02,
-      fatal: r < 0.1,
+      fatal: forcedFatal || r < 0.1,
     };
   }
   return {

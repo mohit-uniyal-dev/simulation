@@ -6,16 +6,21 @@ import {
   minuteOfDay,
   simDayOf,
   type Character,
+  type Decision,
   type NowResponse,
+  type RecapResponse,
   type SimEvent,
 } from "@sim/shared";
 import { api } from "../api";
+import { Crossroads, countdown } from "../components/Crossroads";
 import { DevBar } from "../components/DevBar";
+import { RecapModal } from "../components/RecapModal";
 import { SceneCard } from "../components/SceneCard";
 import { Timeline } from "../components/Timeline";
 import { Button, Card, ErrorText, NeedBar, SectionTitle } from "../components/ui";
 import { ACTIVITY_LABEL } from "../scenes";
 import { colors, radius, space } from "../theme";
+import { Obituary } from "./Obituary";
 
 interface Props {
   character: Character;
@@ -37,6 +42,8 @@ export function Live({ character, onNewLife }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState("");
+  const [recap, setRecap] = useState<RecapResponse | null>(null);
+  const [activeDecision, setActiveDecision] = useState<Decision | null>(null);
   const [, setTick] = useState(0);
   const fetchedAt = useRef(0);
   const inFlight = useRef(false);
@@ -52,6 +59,11 @@ export function Live({ character, onNewLife }: Props) {
       setEvents(page.events);
       setCursor(page.nextCursor);
       setError("");
+      // The server hands a recap over once, so keep it until the player dismisses it.
+      if (fresh.recapAvailable) {
+        const away = await api.recap(id);
+        if (away) setRecap(away);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the simulation.");
     } finally {
@@ -130,7 +142,6 @@ export function Live({ character, onNewLife }: Props) {
   const caption = activity
     ? `${ACTIVITY_LABEL[activity.type] ?? activity.type} · ${activity.location}`
     : "Between things";
-  const deathEvent = events.find((e) => e.kind === "death");
 
   return (
     <View style={{ flex: 1 }}>
@@ -157,16 +168,7 @@ export function Live({ character, onNewLife }: Props) {
         </View>
 
         {deceased ? (
-          <View style={styles.memorial} testID="memorial">
-            <Text style={styles.memorialIcon}>🕊️</Text>
-            <Text style={styles.memorialTitle}>
-              {character.name} died at {age}
-            </Text>
-            <Text style={styles.memorialText}>{deathEvent?.narrative ?? "Their life has ended."}</Text>
-            <View style={{ marginTop: space.lg, alignSelf: "stretch" }}>
-              <Button label="Start a new life" onPress={onNewLife} />
-            </View>
-          </View>
+          <Obituary character={character} onNewLife={onNewLife} />
         ) : (
           <SceneCard
             sceneKey={activity?.sceneKey ?? null}
@@ -178,15 +180,29 @@ export function Live({ character, onNewLife }: Props) {
           />
         )}
 
-        {!deceased && now.pendingDecisions.length > 0 && (
-          <View style={styles.banner} testID="decision-banner">
-            <Text style={styles.bannerText}>
-              🔀 {now.pendingDecisions.length === 1 ? "A crossroads is" : `${now.pendingDecisions.length} crossroads are`} waiting:{" "}
-              {now.pendingDecisions[0]!.prompt}
-            </Text>
-          </View>
-        )}
+        {!deceased &&
+          now.pendingDecisions
+            .filter((d) => d.expiresAtSimMinutes > simMinutes)
+            .map((d) => {
+              const risky = d.options.some((o) => o.risk === "high");
+              return (
+                <View key={d.id} style={[styles.banner, risky && styles.bannerRisky]} testID="decision-card">
+                  <Text style={styles.bannerKicker}>
+                    🔀 Crossroads{risky ? " · ⚠ includes a high-risk choice" : ""}
+                  </Text>
+                  <Text style={styles.bannerText}>{d.prompt}</Text>
+                  <Text style={styles.bannerTime}>Decide within {countdown(d.expiresAtSimMinutes - simMinutes)}</Text>
+                  <Button
+                    testID="decide-button"
+                    label="Decide"
+                    onPress={() => setActiveDecision(d)}
+                    disabled={now.status !== "active"}
+                  />
+                </View>
+              );
+            })}
 
+        {!deceased && (
         <Card>
           <View style={styles.statsHeader}>
             <SectionTitle>How they are doing</SectionTitle>
@@ -200,15 +216,32 @@ export function Live({ character, onNewLife }: Props) {
           <NeedBar label="Health" icon="❤️" value={now.needs.health} />
           <NeedBar label="Social" icon="👥" value={now.needs.social} />
         </Card>
+        )}
 
         <Card>
-          <SectionTitle>Journal</SectionTitle>
+          <SectionTitle>{deceased ? "Final journal" : "Journal"}</SectionTitle>
           <Timeline events={events} hasMore={cursor !== null} loadingMore={loadingMore} onLoadMore={loadMore} />
         </Card>
         <ErrorText>{error}</ErrorText>
       </ScrollView>
 
       {__DEV__ && !deceased && <DevBar characterId={id} onJumped={refresh} />}
+
+      {activeDecision && (
+        <Crossroads
+          decision={activeDecision}
+          simMinutes={simMinutes}
+          characterName={character.name}
+          onClose={() => setActiveDecision(null)}
+          onResolved={() => {
+            setActiveDecision(null);
+            refresh();
+          }}
+        />
+      )}
+      {recap && !activeDecision && (
+        <RecapModal recap={recap} characterName={character.name} onClose={() => setRecap(null)} />
+      )}
     </View>
   );
 }
@@ -222,12 +255,11 @@ const styles = StyleSheet.create({
   sub: { fontSize: 14, color: colors.muted, fontVariant: ["tabular-nums"] },
   pause: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md },
   pauseLabel: { fontSize: 14, fontWeight: "700", color: colors.ink },
-  banner: { backgroundColor: "#FFF4D6", borderRadius: radius.md, padding: space.md, borderWidth: 1, borderColor: "#F0DCA0" },
-  bannerText: { fontSize: 14, color: colors.ink, lineHeight: 20 },
+  banner: { backgroundColor: "#FFF4D6", borderRadius: radius.md, padding: space.md, borderWidth: 1, borderColor: "#F0DCA0", gap: 6 },
+  bannerRisky: { borderColor: colors.danger, borderWidth: 2 },
+  bannerKicker: { fontSize: 12, fontWeight: "700", color: colors.ink, textTransform: "uppercase", letterSpacing: 0.5 },
+  bannerText: { fontSize: 15, fontWeight: "600", color: colors.ink, lineHeight: 21 },
+  bannerTime: { fontSize: 12, color: colors.muted, fontVariant: ["tabular-nums"], marginBottom: 4 },
   statsHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
   money: { fontSize: 15, fontWeight: "700", color: colors.ink, fontVariant: ["tabular-nums"] },
-  memorial: { alignItems: "center", backgroundColor: "#ECE7E1", borderRadius: radius.lg, padding: space.xl },
-  memorialIcon: { fontSize: 44 },
-  memorialTitle: { fontSize: 20, fontWeight: "800", color: colors.ink, marginTop: space.sm, textAlign: "center" },
-  memorialText: { fontSize: 14, color: colors.muted, textAlign: "center", marginTop: 6, lineHeight: 20 },
 });

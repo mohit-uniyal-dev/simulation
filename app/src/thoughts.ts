@@ -44,6 +44,15 @@ const EFFECT_THOUGHTS: Record<StatusEffectKind, string[]> = {
   heartbroken: ["It keeps replaying.", "I should have said something else.", "Food tastes like nothing.", "Don't check the phone again."],
 };
 
+/** What running short of money puts in their head. `{unit}` is the everyday word for the currency. */
+const FRUGAL_THOUGHTS = [
+  "Counting every {unit} until payday...",
+  "Walk today. The fare can wait.",
+  "How many days until payday?",
+  "Tea at home is still tea.",
+  "Do not look at the menu prices.",
+];
+
 const REACTIONS: Record<MoodState, string[]> = {
   exhausted: ["*sigh* …not now, please.", "Too tired to wave.", "Can it wait?"],
   hungry: ["Got any snacks?", "Feed me first.", "Is that food?"],
@@ -73,7 +82,10 @@ export function thoughtFor(
   n: number,
   storyThoughts: string[] = [],
   effect?: StatusEffectKind | null,
+  /** Set when money is tight: the everyday word for the currency ("rupee"). */
+  shortOf?: string | null,
 ): string {
+  if (shortOf && activityType !== "sleep" && n % 3 === 0) return FRUGAL_THOUGHTS[Math.floor(n / 3) % FRUGAL_THOUGHTS.length]!.replace("{unit}", shortOf);
   if (activityType === "sleep") return storyThoughts[n % Math.max(1, storyThoughts.length)] ?? ACTIVITY_THOUGHTS.sleep![n % 3]!;
   if (effect && n % 2 === 1) return EFFECT_THOUGHTS[effect][Math.floor(n / 2) % EFFECT_THOUGHTS[effect].length]!;
   if (storyThoughts.length && n % 3 !== 2) return storyThoughts[Math.floor((n * 2) / 3) % storyThoughts.length]!;

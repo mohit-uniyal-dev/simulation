@@ -34,6 +34,12 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - A real life cannot be paused. The clock runs whether or not the player is watching, which is the point of the game: decisions expire, days pass, the character gets on with it, and the Catch-Up Card tells the player what they missed.
 - Pause and resume exist only as tester controls. They appear inside the Dev popover (development builds and demo servers) next to the time skips, and the server refuses them everywhere else.
 
+### Money
+- The balance at the top of the screen is alive. Ordinary days cost money: a fare each way (₹60-150 in India), a chai or a coffee out (₹50-180), a dinner or a night out (₹250), the shopping. Home is free: sleeping, a meal cooked at home, an evening in.
+- Work does not pay by the hour. Every **30 game days** (12 real hours) is **payday**: the month's pay or allowance comes in and the rent and bills go out, with one line in the diary. In India: Student ₹5,000 allowance and ₹2,500 hostel and mess fees; Teacher ₹25,000 and ₹8,000; Designer and Site engineer ₹30,000 and ₹10,000; Scientist ₹35,000 and ₹11,000; Doctor ₹45,000 and ₹14,000. Later in life pay is higher and so is the rent, up to ₹20,000. Global uses the same amounts divided by 25, in dollars.
+- **Low cash.** Under ₹1,500 (or $150) the money pill turns amber, and red at zero or below. The character starts thinking about it ("Counting every rupee until payday...").
+- Every change in the balance shows as a small green or red amount under the money pill, so a fare, a payday or a choice is felt straight away.
+
 ### Ending a life early
 - A player can end the current life at any time and start again. **Start new life** sits quietly in the header of the Diary drawer and asks first: "End this life early and start fresh? Your current character's story will end here."
 - The life is not deleted. It is marked **abandoned**, stops running, and is no longer the player's active character, so a new one can be created straight away.
@@ -43,6 +49,7 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - Every life starts with a **profession**, chosen in onboarding from six cards: **Student, Teacher, Doctor, Scientist, Site engineer (construction), Designer**. The default is Designer. Each card shows an icon, what the days are like, the monthly pay and the starting age and balance.
 - The profession shapes the start of the life: the starting age and bank balance (a student starts at 19 on a small allowance; the others at 22-25 with a first salary behind them), the workplace, the daily routine, what the character thinks about, and the dilemmas that come up.
 - It is a starting point, not a cage. As the character ages the story moves on to the shared mid-life and late-life arcs, keeping the profession's own job titles.
+- Every ready-made life is a different person: the name, gender and look change with the profession as well as the stage of life (in India the 22-ish designer is Ananya, the teacher Meera, the doctor Aarav, the student Kavya).
 - Quick start has the same choice as six compact buttons. The "22" life starts at the profession's own age; the later-life presets keep their ages.
 - A re-roll keeps the profession and writes a different post in it.
 

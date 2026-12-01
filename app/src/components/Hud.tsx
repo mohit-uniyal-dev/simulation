@@ -28,6 +28,8 @@ interface TopHudProps {
   money: number;
   locale: string;
   moneyBurst?: Burst;
+  /** Money is tight: the pill turns amber, or red once the balance is at or below zero. */
+  lowCash: boolean;
   effect: StatusEffect | null;
   paused: boolean;
   showBell: boolean;
@@ -83,12 +85,13 @@ export function TopHud(p: TopHudProps) {
             )}
           </Pressable>
         )}
-        <View style={styles.money}>
-          <View style={styles.coin} />
+        <View style={[styles.money, p.lowCash && (p.money <= 0 ? styles.moneyEmpty : styles.moneyLow)]}>
+          {p.lowCash && <View testID="money-low" />}
+          <View style={[styles.coin, p.lowCash && { backgroundColor: p.money <= 0 ? "#FFB3B5" : "#FFE2A8", borderColor: "#FFFFFF" }]} />
           <Text style={styles.moneyText} testID="money">
             {formatMoney(p.money, p.locale)}
           </Text>
-          <FloatingDelta burst={p.moneyBurst} label={(v) => `${v > 0 ? "+" : ""}${formatMoney(v, p.locale)}`} />
+          <FloatingDelta below testID="money-delta" burst={p.moneyBurst} label={(v) => `${v > 0 ? "+" : ""}${formatMoney(v, p.locale)}`} />
         </View>
       </View>
     </View>
@@ -245,6 +248,8 @@ const styles = StyleSheet.create({
   badge: { position: "absolute", top: -3, right: -3, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, borderWidth: 2, borderColor: "#FFFFFF" },
   badgeText: { color: "#FFFFFF", fontSize: 11, fontFamily: fonts.display, lineHeight: 14 },
   money: { height: 44, flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: colors.glass, borderRadius: 22, borderWidth: 1, borderColor: colors.glassLine, paddingLeft: 9, paddingRight: 14 },
+  moneyLow: { backgroundColor: "rgba(214,130,10,0.92)", borderColor: "#FFD37A" },
+  moneyEmpty: { backgroundColor: "rgba(205,52,58,0.94)", borderColor: "#FFB3B5" },
   coin: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.marigold, borderWidth: 3, borderColor: "#FFD37A" },
   moneyText: { fontSize: 17, fontFamily: fonts.display, color: colors.onGlass, fontVariant: ["tabular-nums"] },
   listScrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },

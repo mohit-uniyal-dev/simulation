@@ -411,6 +411,7 @@ async function walkthrough(page, step) {
   await page.click(T("demo-preset-fresh"));
   await gone(T("demo-presets"));
   await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "25", { timeout: 30000 }, T("age"));
+  step("the doctor is a different person from the designer", (await page.$eval("body", (b) => b.textContent)).includes("Aarav") && (await count(`${T("avatar-tap")} ${T("avatar-male")}`)) === 1);
   step("the doctor's life starts at 25 with a doctor's balance", (await text(T("money"))) === "₹45,000", `age ${await text(T("age"))}, ${await text(T("money"))}`);
 
   const scene = () => page.$eval(T("scene-card"), (el) => el.getAttribute("aria-label"));
@@ -438,7 +439,53 @@ async function walkthrough(page, step) {
   );
   await shot("21-bedside-alert.png");
 
-  // 13. Starting over: one tap for testers, a confirmation for players
+  // 13. Money: a day's spending shows on the HUD, low cash is flagged, and payday lands in the diary
+  await page.click(T("decide-button"));
+  await wait(T("crossroads"));
+  await clickText("Decide later");
+  await gone(T("crossroads"));
+  const beforeDay = await text(T("money"));
+  await jump(24);
+  await wait(T("money-delta"), 8000);
+  const dayDelta = await text(T("money-delta"));
+  step("a day's spending shows as a badge under the money pill", /^[+−]₹[\d,]+$/.test(dayDelta), `${beforeDay} -> ${await text(T("money"))} (${dayDelta})`);
+  await dismissCatchUp();
+  await dev(true);
+  await page.click(T("dev-low-cash"));
+  await wait(T("money-low"), 15000);
+  await dev(false);
+  // Thoughts about money come while awake with nobody waiting on a decision, so move on an hour at a time.
+  const MONEY_THOUGHT = /payday|fare|Tea at home|menu prices/i;
+  let frugal = "";
+  for (let i = 0; i < 30 && !MONEY_THOUGHT.test(frugal); i++) {
+    await dismissCatchUp();
+    await dev(false);
+    await page.waitForFunction((sel, re) => new RegExp(re, "i").test(document.querySelector(sel)?.textContent ?? ""), { timeout: 2500 }, T("thought-bubble"), MONEY_THOUGHT.source).catch(() => {});
+    frugal = (await count(T("thought-bubble"))) ? await text(T("thought-bubble")) : "";
+    if (!MONEY_THOUGHT.test(frugal)) {
+      await jump(1);
+      await dev(true);
+      await page.click(T("dev-low-cash"));
+      await sleep(600);
+    }
+  }
+  await dev(false);
+  step("low cash turns the money pill amber and the character starts counting", (await text(T("money"))) === "₹900" && /payday|fare|Tea at home|menu prices/i.test(frugal), `${await text(T("money"))}: "${frugal}"`);
+  await shot("21b-low-cash.png");
+  for (let i = 0; i < 5; i++) await jump(168);
+  await dismissCatchUp();
+  await dev(false);
+  await page.click(T("diary-handle"));
+  await wait(T("timeline"));
+  await page.click(T("diary-filter-highlights"));
+  await sleep(300);
+  const payday = await page.$eval(T("timeline"), (el) => [...el.querySelectorAll('[data-testid="diary-entry"]')].map((n) => n.textContent).find((t) => t.startsWith("Payday")) ?? "");
+  step("payday and rent are written to the diary", payday.includes("₹45,000 salary in") && payday.includes("₹14,000 rent and bills out"), payday.slice(0, 90));
+  await shot("21c-payday-diary.png");
+  await page.click(T("diary-close"));
+  await gone(T("diary-drawer"));
+
+  // 14. Starting over: one tap for testers, a confirmation for players
   await dismissCatchUp();
   await dev(true);
   if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, "22-dev-new-life.png") });

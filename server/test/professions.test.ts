@@ -140,6 +140,21 @@ describe("starter professions", () => {
     expect(now.money).toBe(45000);
     expect(now.currentActivity).not.toBeNull();
 
+    // Each profession's ready-made life is a different person.
+    // (Four here plus the doctor above: the test gateway allows six life stories a day.)
+    const people = new Map<string, string>([[doctor.character.name, doctor.character.gender]]);
+    for (const profession of ["designer", "teacher", "student", "construction"]) {
+      const res = await world.post("/dev/demo-preset", { preset: "fresh", profession });
+      if (!res.body.character) throw new Error(profession + ": " + JSON.stringify(res.body));
+      const made = res.body.character;
+      people.set(made.name, made.gender);
+    }
+    expect([...people.keys()].sort()).toEqual(["Aarav", "Ananya", "Kavya", "Meera", "Rohan"]);
+    expect(doctor.character.name).toBe("Aarav");
+    expect(doctor.character.gender).toBe("Male");
+    expect(people.get("Meera")).toBe("Female");
+    expect(new Set(people.values()).size).toBeGreaterThan(1);
+
     const late = (await world.post("/dev/demo-preset", { preset: "late", profession: "teacher" })).body;
     expect(late.character.startAgeYears).toBe(60);
     expect(late.character.profession).toBe("teacher");

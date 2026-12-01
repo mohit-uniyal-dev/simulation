@@ -3,6 +3,7 @@ import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   ageYearsAt,
   minuteOfDay,
+  packFor,
   simDayOf,
   type Character,
   type Decision,
@@ -66,6 +67,9 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
     const value = changes?.ripple.statDeltas[key as keyof Ripple["statDeltas"]];
     return changes && value ? { id: changes.id, value } : undefined;
   };
+  // Any change in the balance between two reads (a fare, a payday, the rent, a choice) shows under the money pill.
+  const [moneyBurst, setMoneyBurst] = useState<Burst | undefined>(undefined);
+  const lastMoney = useRef<number | null>(null);
   const [, setTick] = useState(0);
   const fetchedAt = useRef(0);
   const inFlight = useRef(false);
@@ -98,6 +102,10 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           fresh.notifications = fresh.notifications.filter((n) => !stale.includes(n));
           api.readNotifications(stale.map((n) => n.id)).catch(() => undefined);
         }
+        if (lastMoney.current !== null && fresh.money !== lastMoney.current && fresh.status !== "deceased") {
+          setMoneyBurst({ id: Date.now(), value: fresh.money - lastMoney.current });
+        }
+        lastMoney.current = fresh.money;
         setNow(fresh);
         setEvents(page.events);
         setCursor(page.nextCursor);
@@ -281,6 +289,7 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           caption={caption}
           paused={paused}
           effect={effect?.kind ?? null}
+          lowCash={now.lowCash}
           visitor={visitor}
           topInset={effect || paused ? 104 : 78}
         />
@@ -291,7 +300,8 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           simMinutes={simMinutes}
           money={now.money}
           locale={locale}
-          moneyBurst={burst("money")}
+          moneyBurst={moneyBurst}
+          lowCash={now.lowCash}
           effect={effect}
           paused={paused}
           showBell={demoMode || now.notifications.length > 0}
@@ -299,7 +309,11 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           onBell={() => setBellOpen((o) => !o)}
         />
         {ripple && !activeDecision && <RipplePill key={ripple.id} ripple={ripple.ripple} locale={locale} onDone={clearRipple} />}
-        {timeSkip && <DevPill characterId={id} onJumped={() => refresh(true)} onDemoPreset={onDemoPreset} paused={paused} pauseBusy={toggling} onTogglePause={togglePause} onNewLife={() => startOver().catch((e) => setError(e instanceof Error ? e.message : "Could not end this life."))} />}
+        {timeSkip && <DevPill characterId={id} onJumped={() => refresh(true)} onDemoPreset={onDemoPreset} paused={paused} pauseBusy={toggling} onTogglePause={togglePause} onLowCash={async () => {
+              await api.setMoney(id, Math.round(packFor(locale).lowCash * 0.6));
+              await refresh();
+            }}
+            onNewLife={() => startOver().catch((e) => setError(e instanceof Error ? e.message : "Could not end this life."))} />}
         {bellOpen && <NotificationList items={now.notifications} onPick={pickNotification} onClose={() => setBellOpen(false)} />}
       </View>
 

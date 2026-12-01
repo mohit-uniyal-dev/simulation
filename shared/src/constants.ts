@@ -3,6 +3,8 @@ export const REAL_MS_PER_SIM_MINUTE = 1000;
 export const SIM_MINUTES_PER_DAY = 1440;
 /** One game year is 25 game days (10 real hours): age 22 to 80 takes about 24 real days. */
 export const GAME_DAYS_PER_YEAR = 25;
+/** Payday and rent come round every this many game days (12 real hours). */
+export const GAME_DAYS_PER_MONTH = 30;
 export const DEFAULT_START_AGE_YEARS = 22;
 /** A character who reaches this age dies of old age at the end of that game day. */
 export const HARD_AGE_CAP_YEARS = 95;

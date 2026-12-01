@@ -114,6 +114,7 @@ export const api = {
   abandon: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/abandon`),
   pause: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/pause`),
   resume: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/resume`),
+  setMoney: (id: string, money: number) => request<{ ok: boolean }>("POST", `/dev/characters/${id}/money`, { money }),
   timeTravel: (id: string, realMinutes: number) =>
     request<CharacterResponse>("POST", `/dev/characters/${id}/time-travel`, { realMinutes }),
 };

@@ -1,8 +1,13 @@
 import {
+  GAME_DAYS_PER_MONTH,
   GAME_DAYS_PER_YEAR,
   HARD_AGE_CAP_YEARS,
   SIM_MINUTES_PER_DAY,
   ageYearsAt,
+  formatMoney,
+  monthlyBudget,
+  packFor,
+  paydayTitle,
   type CauseOfDeath,
   type CurrentActivity,
   type DecisionConsequence,
@@ -16,6 +21,8 @@ import {
 } from "@sim/shared";
 import {
   ACTIVITY_RATES,
+  blockCost,
+  toPrice,
   HAPPENINGS,
   HAPPENING_CHANCE_PER_DAY,
   deathDescription,
@@ -80,7 +87,11 @@ export interface EngineInput {
   /** Stored day plans by simDay. A day without one is a "skipped" day and uses the routine. */
   plans: Map<number, PlanBlock[]>;
   scheduled: ScheduledEffect[];
-  /** Multiplier for money earned and spent, from the character's locale. Default 1. */
+  /** Country code: sets the money scale and how amounts are written. Default GLOBAL. */
+  locale?: string;
+  /** Starter profession: sets the monthly pay and rent. Default designer. */
+  profession?: string;
+  /** Overrides the locale's money scale. */
   moneyScale?: number;
   /** Role by NPC id, used to tell when an outcome breaks a heart. */
   npcRoles?: Record<string, string>;
@@ -155,7 +166,7 @@ export function advance(input: EngineInput): EngineResult {
   let healthRisk = input.state.healthRisk;
   let streak = input.state.lowNeedsStreakDays;
   let effects = input.state.effects ?? [];
-  const moneyScale = input.moneyScale ?? 1;
+  const moneyScale = input.moneyScale ?? packFor(input.locale).moneyScale;
   const npcRoles = input.npcRoles ?? {};
 
   const events: EngineEvent[] = [];
@@ -215,6 +226,28 @@ export function advance(input: EngineInput): EngineResult {
     }
 
     const age = ageYearsAt(startAgeYears, day);
+
+    // Payday: the month's pay comes in and the rent and bills go out, in one diary line.
+    if ((day + 1) % GAME_DAYS_PER_MONTH === 0) {
+      const budget = monthlyBudget(input.profession, input.locale, age);
+      const scaled = { ...budget, pay: (budget.pay / packFor(input.locale).moneyScale) * moneyScale, rent: (budget.rent / packFor(input.locale).moneyScale) * moneyScale };
+      const net = Math.round(scaled.pay - scaled.rent);
+      money += net;
+      events.push({
+        simMinutes: dayEnd - 1,
+        activityType: null,
+        sceneKey: null,
+        location: null,
+        withNpcIds: [],
+        title: paydayTitle(scaled, input.locale),
+        narrative: `${name} starts the new month with ${formatMoney(money, input.locale)}.`,
+        statDeltas: { money: net },
+        importance: 2,
+        kind: "notable",
+        decisionId: null,
+      });
+    }
+
     if ((day + 1) % GAME_DAYS_PER_YEAR === 0) {
       const newAge = age + 1;
       events.push({
@@ -361,8 +394,8 @@ export function advance(input: EngineInput): EngineResult {
     if (wear) needs[HEALTH] = Math.max(0, needs[HEALTH]! - wear);
 
     if (mod === block.endMin - 1) {
-      const perHour = ACTIVITY_RATES[block.activityType].money ?? 0;
-      if (perHour) money += Math.round((perHour * moneyScale * (block.endMin - block.startMin)) / 60);
+      // What this part of the day cost: a fare, a chai, a dinner out. Home is free.
+      money -= toPrice(blockCost(block, day), moneyScale);
     }
 
     m++;

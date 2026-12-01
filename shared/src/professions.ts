@@ -1,4 +1,4 @@
-import { packFor } from "./locales";
+import { formatMoney, packFor } from "./locales";
 
 /**
  * Starter professions: what the character does when their life begins. The choice sets
@@ -23,8 +23,12 @@ export interface ProfessionInfo {
   startingMoney: number;
   /** Monthly pay or allowance before the locale's money scale. */
   monthlyPay: number;
-  /** "month" for a salary, or what the money is when it is not one. */
+  /** What the monthly money is called: "salary", "allowance" or "fellowship". */
   payLabel: string;
+  /** Monthly rent and utilities at the start of the life, before the locale's money scale. */
+  monthlyRent: number;
+  /** What the rent line is called in the diary. */
+  rentLabel: string;
   gear: WorkGear;
   /** Told to the model so a real LLM writes this working life. */
   promptHook: string;
@@ -37,7 +41,9 @@ export const PROFESSION_INFO: Record<Profession, ProfessionInfo> = {
     vibe: "Hostel, lectures, exams and too little sleep",
     startAgeYears: 19,
     startingMoney: 320,
-    monthlyPay: 240,
+    monthlyPay: 200,
+    monthlyRent: 100,
+    rentLabel: "hostel and mess fees",
     payLabel: "allowance",
     gear: "backpack",
     promptHook:
@@ -50,7 +56,9 @@ export const PROFESSION_INFO: Record<Profession, ProfessionInfo> = {
     vibe: "Classrooms, staff-room tea and a pile of marking",
     startAgeYears: 24,
     startingMoney: 1000,
-    monthlyPay: 1200,
+    monthlyPay: 1000,
+    monthlyRent: 320,
+    rentLabel: "rent and bills",
     payLabel: "salary",
     gear: "lanyard",
     promptHook:
@@ -63,7 +71,9 @@ export const PROFESSION_INFO: Record<Profession, ProfessionInfo> = {
     vibe: "Ward rounds, night shifts and canteen dinners",
     startAgeYears: 25,
     startingMoney: 1800,
-    monthlyPay: 2400,
+    monthlyPay: 1800,
+    monthlyRent: 560,
+    rentLabel: "rent and bills",
     payLabel: "salary",
     gear: "coat",
     promptHook:
@@ -76,7 +86,9 @@ export const PROFESSION_INFO: Record<Profession, ProfessionInfo> = {
     vibe: "Lab bench, experiment logs and grant deadlines",
     startAgeYears: 25,
     startingMoney: 1400,
-    monthlyPay: 1700,
+    monthlyPay: 1400,
+    monthlyRent: 440,
+    rentLabel: "rent and bills",
     payLabel: "fellowship",
     gear: "labcoat",
     promptHook:
@@ -89,7 +101,9 @@ export const PROFESSION_INFO: Record<Profession, ProfessionInfo> = {
     vibe: "Building sites, contractors and monsoon deadlines",
     startAgeYears: 23,
     startingMoney: 1200,
-    monthlyPay: 1500,
+    monthlyPay: 1200,
+    monthlyRent: 400,
+    rentLabel: "rent and bills",
     payLabel: "salary",
     gear: "hardhat",
     promptHook:
@@ -102,7 +116,9 @@ export const PROFESSION_INFO: Record<Profession, ProfessionInfo> = {
     vibe: "Studio sprints, client feedback and side gigs",
     startAgeYears: 22,
     startingMoney: 1200,
-    monthlyPay: 1500,
+    monthlyPay: 1200,
+    monthlyRent: 400,
+    rentLabel: "rent and bills",
     payLabel: "salary",
     gear: "headphones",
     promptHook:
@@ -128,4 +144,41 @@ export function professionMoney(key: string | null | undefined, localeCode: stri
 export function professionContext(key: string | null | undefined) {
   const info = professionInfo(key);
   return { key: info.key, label: info.label, promptHook: info.promptHook };
+}
+
+/** Pay grows with the stage of life, and so does the home that has to be paid for. */
+const STAGE = [
+  { untilAge: 35, pay: 1, rent: 1 },
+  { untilAge: 55, pay: 3, rent: 1.8 },
+  { untilAge: Infinity, pay: 2, rent: 1.4 },
+];
+/** Rent never goes above this, before the locale's money scale (₹20,000 in India). */
+const RENT_CAP = 800;
+
+export interface MonthlyBudget {
+  pay: number;
+  rent: number;
+  payLabel: string;
+  rentLabel: string;
+}
+
+/** What comes in and goes out on payday for this profession, country and age, in the locale's own money. */
+export function monthlyBudget(key: string | null | undefined, localeCode: string | null | undefined, ageYears: number): MonthlyBudget {
+  const info = professionInfo(key);
+  const scale = packFor(localeCode).moneyScale;
+  const stage = STAGE.find((s) => ageYears < s.untilAge)!;
+  // A student who has grown up is on a salary and pays rent like everyone else.
+  const grown = stage.pay > 1 && info.key === "student";
+  return {
+    pay: Math.round(info.monthlyPay * stage.pay * (grown ? 6 : 1)) * scale,
+    rent: Math.min(RENT_CAP, Math.round(info.monthlyRent * stage.rent * (grown ? 4 : 1))) * scale,
+    payLabel: grown ? "salary" : info.payLabel,
+    rentLabel: grown ? "rent and bills" : info.rentLabel,
+  };
+}
+
+/** The diary line for a payday. */
+export function paydayTitle(budget: MonthlyBudget, localeCode: string | null | undefined): string {
+  const label = budget.payLabel.charAt(0).toUpperCase() + budget.payLabel.slice(1);
+  return `${budget.payLabel === "salary" ? "Payday" : label + " day"}: ${formatMoney(budget.pay, localeCode)} ${budget.payLabel} in, ${formatMoney(budget.rent, localeCode)} ${budget.rentLabel} out`;
 }

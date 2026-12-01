@@ -7,7 +7,10 @@
 export interface LocalePack {
   code: string;
   country: string;
-  currency: { code: string; symbol: string; numberLocale: string };
+  /** `unit` is the everyday word for one of them, for thoughts ("counting every rupee"). */
+  currency: { code: string; symbol: string; numberLocale: string; unit: string };
+  /** Below this balance money is tight: the HUD warns and the character starts counting. */
+  lowCash: number;
   /** Multiplier for the engine's money amounts and for generic money consequences. */
   moneyScale: number;
   cities: string[];
@@ -29,7 +32,8 @@ export const FALLBACK_LOCALE = "GLOBAL";
 const GLOBAL: LocalePack = {
   code: "GLOBAL",
   country: "Global",
-  currency: { code: "USD", symbol: "$", numberLocale: "en-US" },
+  currency: { code: "USD", symbol: "$", numberLocale: "en-US", unit: "dollar" },
+  lowCash: 150,
   moneyScale: 1,
   cities: ["Harbour City"],
   onboarding: {
@@ -52,7 +56,8 @@ const GLOBAL: LocalePack = {
 const INDIA: LocalePack = {
   code: "IN",
   country: "India",
-  currency: { code: "INR", symbol: "₹", numberLocale: "en-IN" },
+  currency: { code: "INR", symbol: "₹", numberLocale: "en-IN", unit: "rupee" },
+  lowCash: 1500,
   moneyScale: 25,
   cities: ["Bengaluru", "Pune", "Mumbai"],
   onboarding: {

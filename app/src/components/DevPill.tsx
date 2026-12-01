@@ -15,6 +15,8 @@ interface Props {
   onTogglePause: () => void;
   /** Ends this life and goes back to the start screen, in one tap. */
   onNewLife: () => void;
+  /** Drops the balance under the low-cash line, to see the tension without waiting for it. */
+  onLowCash: () => Promise<void>;
 }
 
 /** Real minutes to skip. One real minute is one game hour. */
@@ -29,7 +31,7 @@ const JUMPS = [
  * Tester controls, kept out of the way: a small pill on the stage that opens a popover
  * for skipping game time and switching to a ready-made life.
  */
-export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy, onTogglePause, onNewLife }: Props) {
+export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy, onTogglePause, onNewLife, onLowCash }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,6 +79,26 @@ export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy
           >
             <Icon name={paused ? "play" : "pause"} size={14} />
             <Text style={styles.buttonText}>{paused ? "Resume" : "Pause"}</Text>
+          </Pressable>
+          <Pressable
+            testID="dev-low-cash"
+            accessibilityRole="button"
+            accessibilityLabel="Make money tight"
+            disabled={busy}
+            onPress={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                await onLowCash();
+              } catch (e) {
+                setError(e instanceof Error ? e.message : "Could not change the balance");
+              } finally {
+                setBusy(false);
+              }
+            }}
+            style={({ pressed }) => [styles.button, styles.wide, (pressed || busy) && { opacity: 0.55 }]}
+          >
+            <Text style={styles.buttonText}>Low cash</Text>
           </Pressable>
           <Pressable
             testID="dev-new-life"

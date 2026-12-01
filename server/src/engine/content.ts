@@ -1,5 +1,6 @@
 import type {
   ActivityTypeSchema,
+  PlanBlock,
   CauseOfDeath,
   DecisionConsequence,
   DecisionOption,
@@ -9,21 +10,51 @@ import type { z } from "zod";
 
 type ActivityType = z.infer<typeof ActivityTypeSchema>;
 
-/** Change per game hour, in points (at most one decimal place). Money is applied when a block ends. */
+/** Change per game hour, in points (at most one decimal place). Money is handled separately: see blockCost. */
 export const ACTIVITY_RATES: Record<ActivityType, StatDeltas> = {
   sleep: { energy: 12, hunger: -2, mood: 1, health: 0.5, social: -0.5 },
   eat: { energy: 2, hunger: 60, mood: 3, social: -0.5 },
-  work: { energy: -5, hunger: -4, mood: -2, social: 1, money: 15 },
+  work: { energy: -5, hunger: -4, mood: -2, social: 1 },
   commute: { energy: -3, hunger: -3, mood: -2, social: -1 },
   exercise: { energy: -10, hunger: -6, mood: 5, health: 3, social: -1 },
-  socialize: { energy: -3, hunger: -3, mood: 6, social: 20, money: -5 },
+  socialize: { energy: -3, hunger: -3, mood: 6, social: 20 },
   leisure: { energy: -1, hunger: -3, mood: 5, social: -1 },
   hygiene: { hunger: -2, mood: 2, health: 1, social: -1 },
   chores: { energy: -4, hunger: -3, mood: -1, social: -1 },
-  shopping: { energy: -3, hunger: -3, mood: 1, social: -0.5, money: -20 },
+  shopping: { energy: -3, hunger: -3, mood: 1, social: -0.5 },
   study: { energy: -4, hunger: -3, mood: -1, social: -1 },
   rest: { energy: 5, hunger: -2, mood: 2, health: 0.5, social: -1 },
 };
+
+/**
+ * What an ordinary block of the day costs, before the locale's money scale (India
+ * multiplies by 25, so 4 is about ₹100). Home is free: sleeping, a meal cooked at home,
+ * an evening on the sofa. Going out costs: a fare, a chai, a dinner, the shopping.
+ * Prices vary a little from one day to the next, the same way for the same day.
+ */
+export function blockCost(block: Pick<PlanBlock, "activityType" | "sceneKey" | "startMin">, day: number): number {
+  const wobble = ((day * 7 + block.startMin / 15) % 10) / 9; // 0..1, stable for a given day and block
+  const between = (lo: number, hi: number) => lo + (hi - lo) * wobble;
+  const out = block.sceneKey === "cafe_social" ? between(2, 7.2) : block.sceneKey === "restaurant_eat" || block.sceneKey === "bar_social" ? 10 : 0;
+  switch (block.activityType) {
+    case "commute":
+      return between(2.4, 6); // ₹60-150
+    case "eat":
+    case "socialize":
+      return out; // chai or coffee ₹50-180; a dinner or a night out ₹250
+    case "shopping":
+      return between(10, 16); // ₹250-400
+    default:
+      return 0;
+  }
+}
+
+/** A price in the locale's money: whole tens where the unit is small (rupees), whole units otherwise. */
+export function toPrice(base: number, moneyScale: number): number {
+  if (base <= 0) return 0;
+  const step = moneyScale >= 10 ? 10 : 1;
+  return Math.max(step, Math.round((base * moneyScale) / step) * step);
+}
 
 const ACTIVITY_VERBS: Record<ActivityType, string> = {
   sleep: "Sleeping",

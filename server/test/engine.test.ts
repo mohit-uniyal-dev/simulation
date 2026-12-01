@@ -122,7 +122,9 @@ describe("needs", () => {
     expect(needs.hunger).toBeGreaterThan(30);
     expect(needs.health).toBeGreaterThan(60);
     expect(result.state.lowNeedsStreakDays).toBe(0);
-    expect(result.state.money).toBeGreaterThan(1200);
+    // Five ordinary days cost a little; pay only arrives on payday.
+    expect(result.state.money).toBeLessThan(1200);
+    expect(result.state.money).toBeGreaterThan(1050);
   });
 
   it("keeps every need within 0-100", () => {

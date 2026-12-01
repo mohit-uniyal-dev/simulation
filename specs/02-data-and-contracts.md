@@ -134,6 +134,14 @@ One row per provider call, including retries. `estimated` is true when token cou
 - **Status effects:** when a decision resolves, its `statusEffect` is stored with an end time of `days × 1440` game minutes from now. If the outcome names none, one is derived: health change of −15 or worse gives `bandaged` for 2 days; energy change of −20 or worse gives `exhausted` for 1 day; mood change of +15 or better gives `inspired` for 1 day; an affinity change of −15 or worse for a partner or friend gives `heartbroken` for 2 days. The first matching rule in that order wins. A decision that expires and is resolved by the character alone creates an effect by the same rules. Effects do not change needs or mortality.
 - `exhausted` is also reported in `/now` whenever energy is below 20, without being stored.
 
+### Money rules
+- **No hourly pay.** Activity rates no longer carry money.
+- **Block costs.** When a block ends, `blockCost(block, day) x moneyScale` is taken off the balance: `commute` 2.4-6; `eat` or `socialize` at `cafe_social` 2-7.2, at `restaurant_eat` or `bar_social` 10; `shopping` 10-16; everything else 0. The variation is a fixed function of the day and the block, so the engine stays deterministic. Prices are rounded to whole tens when the scale is 10 or more (rupees), otherwise to whole units.
+- **Payday.** At the end of every `GAME_DAYS_PER_MONTH` (30) game days, `monthlyBudget(profession, locale, age)` gives `{ pay, rent, payLabel, rentLabel }`. The net is applied and one `notable` event of importance 2 is written (so it is in the diary and its highlights but does not raise a catch-up alert), titled for example `Payday: ₹30,000 salary in, ₹10,000 rent and bills out`.
+- **Stage of life.** Pay is x1 under 35, x3 under 55, x2 after; rent x1, x1.8, x1.4, capped at 800 before the scale.
+- **Low cash.** `LocalePack.lowCash` (India 1500, Global 150). `GET /now` returns `lowCash` and `daysToPayday`.
+- **Tester control.** `POST /dev/characters/:id/money { money }` sets the balance; same gate as the time skip.
+
 ## 4. AI contracts
 
 All calls return JSON validated against a schema. On validation failure: retry once, then use the listed fallback. Every prompt includes the shared safety block.

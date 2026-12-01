@@ -28,6 +28,7 @@ import {
   RecapResponseSchema,
   RerollResponseSchema,
   SessionResponseSchema,
+  SetMoneyRequestSchema,
   TimeTravelRequestSchema,
   TimelineQuerySchema,
   TimelineResponseSchema,
@@ -73,9 +74,11 @@ function demoPreset(preset: DemoPreset, locale: string, profession: Profession):
     interests: [pack.onboarding.interests[6]!, pack.onboarding.interests[8]!],
     background: pack.onboarding.backgrounds[0]!,
   };
-  // Each stage is a different person, so the four lives differ in name, gender and look.
-  const names = pack.onboarding.nameSuggestions;
-  const name = names[["fresh", "midlife", "late", "twilight"].indexOf(preset) % names.length]!;
+  // Every ready-made life is a different person: the name, and with it the gender and look,
+  // changes with both the stage of life and the profession.
+  const names = [...pack.onboarding.nameSuggestions, ...(pack.code === "IN" ? ["Kavya", "Aarav"] : ["Nina", "Omar"])];
+  const turn = { designer: 0, construction: 1, teacher: 2, scientist: 3, student: 4, doctor: 5 }[profession];
+  const name = names[(["fresh", "midlife", "late", "twilight"].indexOf(preset) + turn) % names.length]!;
   const look = presentationForName(name);
   const older = preset === "late" || preset === "twilight";
   const avatar = (hairColor: string, outfit: string, accessory: string | null): Avatar => ({
@@ -400,6 +403,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   }
 
   if (timeTravel) {
+    // Sets the balance, so testers can see what running short looks like without waiting for it.
+    app.post<IdParams>("/dev/characters/:id/money", async (req) => {
+      const body = SetMoneyRequestSchema.parse(req.body);
+      const character = await ownedCharacter(req.params.id);
+      await service.sync(character.id);
+      await repo.setMoney(db, character.id, body.money);
+      return { ok: true };
+    });
+
     app.post<IdParams>("/dev/characters/:id/time-travel", async (req) => {
       const body = TimeTravelRequestSchema.parse(req.body);
       return CharacterResponseSchema.parse({

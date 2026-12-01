@@ -66,6 +66,10 @@ export const NowResponseSchema = z.object({
   currentActivity: CurrentActivitySchema.nullable(),
   needs: NeedsSchema,
   money: z.number().int(),
+  /** True when the balance is under the locale's low-cash line. */
+  lowCash: z.boolean(),
+  /** Game days until the next payday (1-30). */
+  daysToPayday: z.number().int(),
   pendingDecisions: z.array(DecisionSchema),
   recapAvailable: z.boolean(),
   locale: z.string(),
@@ -138,6 +142,9 @@ export const NotificationsResponseSchema = z.object({ notificationPrefs: Notific
 
 // POST /dev/characters/:id/time-travel (development only)
 export const TimeTravelRequestSchema = z.object({ realMinutes: z.number().positive().max(60 * 24 * 365) });
+
+// POST /dev/characters/:id/money (tester control, same gate as time travel)
+export const SetMoneyRequestSchema = z.object({ money: z.number().int().min(-10_000_000).max(100_000_000) });
 
 // POST /dev/demo-preset (only when the server runs with DEMO_MODE=true)
 export const DEMO_PRESETS = ["fresh", "midlife", "late", "twilight"] as const;

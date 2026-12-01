@@ -128,6 +128,11 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - **Workplace art.** The generic work scene is replaced by the profession's own: classroom (blackboard, desks), hospital ward (bed, drip stand), research lab (bench with glassware), construction site (scaffold, mixer, cones, open sky). The student studies in the campus library; the designer keeps the studio.
 - **Work gear.** During `work` and `study` blocks only, the avatar wears a small cue: a backpack (student), a lanyard and ID card (teacher), a white coat and stethoscope (doctor), a lab coat with pens (scientist), a yellow hard hat (construction), headphones (designer). It comes off at home.
 
+### Money on the HUD
+- **Money badge.** The client compares the balance between two reads of `/now`. Any difference shows as a badge just under the money pill, green with a plus or red with a minus, in the locale's currency. It drifts down a few pixels and fades in about 2.5 seconds. This covers fares and food, payday, rent, happenings and crossroads with one rule. After a long absence it shows the net change.
+- **Low cash.** When `lowCash` is true the pill is amber; at zero or below it is red. Every third thought is about money, using the currency's everyday name from the locale pack.
+- **Dev popover.** A **Low cash** button sets the balance to 60% of the low-cash line.
+
 ### Starting over
 - **Diary drawer.** The header has a small outlined **Start new life** button to the left of the close button (not shown on a finished life). Tapping it opens an inline confirmation in the header: the question, one line of consequence, **Keep living** and a red **End this life**. Confirming calls `POST /characters/:id/abandon` and returns to the Onboarding and Quick start screen.
 - **Dev popover.** A **New life** button under Pause does the same in one tap, with no confirmation.

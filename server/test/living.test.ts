@@ -55,12 +55,13 @@ describe("locale packs", () => {
     expect(created.lifeStory.facts.city).toBe("Harbour City");
   });
 
-  it("scales what work pays by the locale", async () => {
+  it("prices a day in the locale's money", async () => {
     world = await makeWorld();
     const india = await world!.createActive();
-    world!.advance(14 * MIN); // through a morning of work
-    const earnedIndia = (await now(india)).money - 30000;
-    expect(earnedIndia).toBeGreaterThan(1000); // rupees, not single dollars
+    world!.advance(14 * MIN); // through a commute and a morning of work
+    const spent = 30000 - (await now(india)).money;
+    expect(spent).toBeGreaterThanOrEqual(60); // rupees, not single dollars
+    expect(spent).toBeLessThan(1000);
   });
 
   it("offers India presets by default and Global on request", async () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { presentationForName, professionInfo, type Avatar as AvatarData, type Needs, type StatusEffectKind } from "@sim/shared";
+import { packFor, presentationForName, professionInfo, type Avatar as AvatarData, type Needs, type StatusEffectKind } from "@sim/shared";
 import { NATIVE, scatter, useCycle, usePulse } from "../anim";
 import { Icon } from "../art/Icons";
 import { SceneProp } from "../art/SceneProps";
@@ -46,6 +46,8 @@ interface Props {
   caption: string;
   paused?: boolean;
   effect: StatusEffectKind | null;
+  /** Money is tight: the character thinks about it. */
+  lowCash: boolean;
   visitor: Visitor | null;
   /** Space kept clear at the top for the HUD. */
   topInset: number;
@@ -179,7 +181,7 @@ function DecisionBubble({ visitor, top, tailLeft }: { visitor: Visitor; top: num
  * The living world: a room or a street under the right sky, the character going about
  * their day, and whoever has turned up with a decision.
  */
-export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, paused, effect, visitor, topInset }: Props) {
+export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, paused, effect, lowCash, visitor, topInset }: Props) {
   const scene = sceneFor(sceneKey, locale, profession);
   // Work clothes and kit are only on while working or studying.
   const gear = activityType === "work" || activityType === "study" ? professionInfo(profession).gear : null;
@@ -231,7 +233,7 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
       { scale: hop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
     ],
   };
-  const line = reaction ?? thoughtFor(activityType, needs, turn, thoughts, effect);
+  const line = reaction ?? thoughtFor(activityType, needs, turn, thoughts, effect, lowCash ? packFor(locale).currency.unit : null);
 
   // A visitor walks in from the right.
   const enter = useRef(new Animated.Value(0)).current;

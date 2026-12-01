@@ -111,7 +111,7 @@ export interface Burst {
 }
 
 /** A "+6" or "−10" badge that pops, floats up and fades out. */
-export function FloatingDelta({ burst, label }: { burst?: Burst; label?: (value: number) => string }) {
+export function FloatingDelta({ burst, label, below, testID = "delta-badge" }: { burst?: Burst; label?: (value: number) => string; /** Hang under the parent and drift down, instead of rising from its top. */ below?: boolean; testID?: string }) {
   const float = useRef(new Animated.Value(1)).current;
   const id = burst?.id;
   useEffect(() => {
@@ -127,16 +127,17 @@ export function FloatingDelta({ burst, label }: { burst?: Burst; label?: (value:
       pointerEvents="none"
       style={[
         styles.delta,
+        below && styles.deltaBelow,
         {
           opacity: float.interpolate({ inputRange: [0, 0.1, 0.7, 1], outputRange: [0, 1, 1, 0] }),
           transform: [
-            { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -34] }) },
+            { translateY: float.interpolate({ inputRange: [0, 1], outputRange: below ? [-6, 10] : [0, -34] }) },
             { scale: float.interpolate({ inputRange: [0, 0.12, 0.25, 1], outputRange: [0.6, 1.25, 1, 1] }) },
           ],
         },
       ]}
     >
-      <Text testID="delta-badge" style={[styles.deltaText, { backgroundColor: value > 0 ? colors.good : colors.danger }]}>
+      <Text testID={testID} style={[styles.deltaText, { backgroundColor: value > 0 ? colors.good : colors.danger }]}>
         {label ? label(value) : `${value > 0 ? "+" : "−"}${Math.abs(value)}`}
       </Text>
     </Animated.View>
@@ -209,6 +210,7 @@ const styles = StyleSheet.create({
   dotCurrent: { backgroundColor: colors.primary },
   error: { color: colors.danger, fontSize: 13, marginTop: space.sm, fontFamily: fonts.body },
   delta: { position: "absolute", alignSelf: "center", top: -14, zIndex: 5 },
+  deltaBelow: { top: 46, right: 4, alignSelf: "flex-end" },
   deltaText: { fontSize: 13, fontFamily: fonts.display, color: "#FFFFFF", paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, overflow: "hidden", fontVariant: ["tabular-nums"] },
   rippleRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   rippleChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },

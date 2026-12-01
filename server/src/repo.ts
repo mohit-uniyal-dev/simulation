@@ -298,6 +298,11 @@ export async function abandonCharacter(q: Queryable, id: string, userId: string,
   return rows[0] ? toCharacter(rows[0]) : null;
 }
 
+/** Tester control: sets the bank balance. */
+export async function setMoney(q: Queryable, characterId: string, money: number) {
+  await q.query("UPDATE sim_states SET money = $2 WHERE character_id = $1", [characterId, money]);
+}
+
 export async function deleteCharacter(q: Queryable, id: string) {
   await q.query("DELETE FROM characters WHERE id = $1", [id]);
 }

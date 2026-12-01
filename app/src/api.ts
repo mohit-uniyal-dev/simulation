@@ -8,6 +8,7 @@ import type {
   LifeStory,
   NowResponse,
   ObituaryResponse,
+  Profession,
   RecapResponse,
   TimelineResponse,
   User,
@@ -86,8 +87,8 @@ export const api = {
   health: () => request<HealthResponse>("GET", "/health"),
   session: () => request<{ token: string; user: User }>("POST", "/auth/session"),
   /** Demo servers only: replaces this device's life with a ready-made one. */
-  demoPreset: (preset: DemoPreset, locale: string) =>
-    request<CharacterDraftResponse>("POST", "/dev/demo-preset", { preset, locale }),
+  demoPreset: (preset: DemoPreset, locale: string, profession: Profession) =>
+    request<CharacterDraftResponse>("POST", "/dev/demo-preset", { preset, locale, profession }),
   createCharacter: (body: Omit<CreateCharacterRequest, "startAgeYears"> & { startAgeYears?: number }) =>
     request<CharacterDraftResponse>("POST", "/characters", body),
   character: (id: string) => request<CharacterDraftResponse>("GET", `/characters/${id}`),

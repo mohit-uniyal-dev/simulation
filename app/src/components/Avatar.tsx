@@ -1,19 +1,23 @@
 import { useEffect, useState } from "react";
 import { Animated, View } from "react-native";
 import Svg, { Circle, Ellipse, Path, Rect } from "react-native-svg";
-import type { Avatar as AvatarData, StatusEffectKind } from "@sim/shared";
+import { presentationOf, type Avatar as AvatarData, type StatusEffectKind, type WorkGear } from "@sim/shared";
 import { usePulse } from "../anim";
 import { BODY, HAIR_COLOR, OUTFIT, SKIN } from "../options";
 import type { Pose } from "../scenes";
 
 interface Props {
   avatar: AvatarData;
+  /** The character's gender as stored. It picks one of three looks: silhouette, neckline and small details. */
+  gender?: string | null;
   pose?: Pose;
   /** Height of the standing figure in pixels. */
   size?: number;
   animated?: boolean;
   /** A status effect changes the face, the posture and what they wear on it. */
   effect?: StatusEffectKind | null;
+  /** What their work has them wearing or carrying right now. */
+  gear?: WorkGear | null;
 }
 
 /** Time for one direction of the limb swing, per pose. */
@@ -69,7 +73,7 @@ function useBlink(active: boolean): boolean {
  * Each part is its own small drawing so it can move independently. It always breathes and
  * blinks; the pose adds its own motion, and a status effect changes how it looks and holds itself.
  */
-export function Avatar({ avatar, pose = "standing", size = 160, animated = true, effect = null }: Props) {
+export function Avatar({ avatar, gender, pose = "standing", size = 160, animated = true, effect = null, gear = null }: Props) {
   const breath = usePulse(effect === "bandaged" || effect === "exhausted" ? 2600 : 1900, animated);
   const limb = usePulse(LIMB_MS[pose], animated);
   const blinking = useBlink(animated && pose !== "sleeping");
@@ -84,13 +88,16 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
     bottom: grey ? mix(base.bottom, "#6F6D85", grey) : base.bottom,
     trim: grey ? mix(base.trim, "#7C7A92", grey) : base.trim,
   };
-  const build = BODY[avatar.body] ?? 1;
+  const look = presentationOf(gender);
+  const build = (BODY[avatar.body] ?? 1) * { female: 0.9, male: 1.05, nonbinary: 0.98 }[look];
   const seated = pose === "sitting" || pose === "working" || pose === "eating";
   const sleeping = pose === "sleeping";
   const moving = pose === "walking" || pose === "exercising";
   const legLen = seated ? 30 : 58;
   const height = 126 + legLen + 12;
   const sling = effect === "bandaged";
+  const coat = gear === "coat" || gear === "labcoat";
+  const sleeve = coat ? "#F7F5EF" : outfit.top;
   const droop = effect === "exhausted" ? 4 : effect === "heartbroken" ? 2 : 0;
 
   const swing = (from: number, to: number) => limb.interpolate({ inputRange: [0, 1], outputRange: [from * u, to * u] });
@@ -179,7 +186,17 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
     return <Path d="M35 59q7 6 14 0" stroke={INK} strokeWidth={2.400} strokeLinecap="round" fill="none" />;
   };
 
-  const hairBack = avatar.hair === "long" && <Rect x="8" y="22" width="68" height="62" rx="26" fill={hair} />;
+  const hairBack =
+    avatar.hair === "long" ? (
+      <Rect x="6" y="20" width="72" height="64" rx="26" fill={hair} />
+    ) : avatar.hair === "ponytail" ? (
+      <>
+        <Path d="M62 18c18 2 22 30 10 60-1-16-6-32-16-44z" fill={hair} />
+        <Rect x="62" y="20" width="9" height="6" rx="3" fill="#E4675C" />
+      </>
+    ) : avatar.hair === "wavy" ? (
+      <Path d="M6 40c-5 10 2 14-1 22s6 12 12 8l50 0c6 4 15-1 12-8s4-12-1-22z" fill={hair} />
+    ) : null;
   const hairFront = () => {
     if (avatar.hair === "bald") return null;
     return (
@@ -189,8 +206,23 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
         <Path d="M22 30c8-8 30-10 42 2-12-5-28-5-42-2z" fill={mix(hair, "#FFFFFF", 0.14)} />
         {(avatar.hair === "bob" || avatar.hair === "long") && (
           <>
-            <Rect x="9" y="36" width="11" height={avatar.hair === "bob" ? 30 : 40} rx="5.500" fill={hair} />
-            <Rect x="64" y="36" width="11" height={avatar.hair === "bob" ? 30 : 40} rx="5.500" fill={hair} />
+            <Rect x="9" y="36" width="11" height={avatar.hair === "bob" ? 30 : 46} rx="5.500" fill={hair} />
+            <Rect x="64" y="36" width="11" height={avatar.hair === "bob" ? 30 : 46} rx="5.500" fill={hair} />
+          </>
+        )}
+        {avatar.hair === "long" && <Path d="M11 44c3-14 14-22 31-22-12 5-20 12-22 24z" fill={mix(hair, "#FFFFFF", 0.1)} />}
+        {avatar.hair === "short" && (
+          <>
+            {/* A side part: the fringe sweeps one way and the parting shows as a thin line. */}
+            <Path d="M13 42c2-16 16-25 34-23 12 1 21 9 24 21-9-9-20-12-32-11-10 1-19 5-26 13z" fill={hair} />
+            <Path d="M30 16c-2 6-2 10 0 15" stroke={mix(hair, "#FFFFFF", 0.3)} strokeWidth={1.800} strokeLinecap="round" fill="none" />
+          </>
+        )}
+        {avatar.hair === "ponytail" && <Path d="M14 42c4-12 14-18 28-18s24 6 28 18c-8-8-18-11-28-11s-20 3-28 11z" fill={hair} />}
+        {avatar.hair === "wavy" && (
+          <>
+            <Path d="M10 44c-3-12 6-24 20-26 16-3 34 2 44 26-8-6-12-6-16-12-6 6-14 4-20 2-8 6-18 4-28 10z" fill={hair} />
+            <Path d="M8 42c-4 8 3 11 0 17s5 9 9 5c3-3 0-8 2-12s-1-7 0-12zM76 42c4 8-3 11 0 17s-5 9-9 5c-3-3 0-8-2-12s1-7 0-12z" fill={hair} />
           </>
         )}
       </>
@@ -198,7 +230,7 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
   };
 
   return (
-    <Animated.View style={{ width: 120 * u, height: height * u, transform: rootTransform }}>
+    <Animated.View testID={`avatar-${look}`} style={{ width: 120 * u, height: height * u, transform: rootTransform }}>
       {/* Legs */}
       {[
         { x: 60 - 25 * build, move: leftLeg },
@@ -214,12 +246,29 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
         </Animated.View>
       ))}
 
+      {avatar.hair === "long" && !sleeping && (
+        <View style={part(24, 50, 72, 58)}>
+          <Svg width="100%" height="100%" viewBox="0 0 72 58">
+            <Path d="M2 0h68c2 20 2 38-4 54-8 5-52 5-60 0C0 38 0 20 2 0z" fill={hair} />
+          </Svg>
+        </View>
+      )}
+
+      {gear === "backpack" && (
+        <View style={part(torsoX - 5, 60, torsoW + 10, 56)}>
+          <Svg width="100%" height="100%" viewBox="0 0 74 56" preserveAspectRatio="none">
+            <Rect x="0" y="0" width="74" height="56" rx="16" fill="#D8483F" />
+            <Rect x="0" y="0" width="74" height="56" rx="16" fill="#000000" opacity={0.12} />
+          </Svg>
+        </View>
+      )}
+
       {/* Left arm (behind the torso when in a sling) */}
       {!sling && (
         <Animated.View style={[part(armX, 76, 16, 58), { transform: [{ translateY: leftArm }] }]}>
           <Svg width="100%" height="100%" viewBox="0 0 16 58">
-            <Rect x="1" y="0" width="14" height="46" rx="7" fill={outfit.top} />
-            <Rect x="1" y="0" width="14" height="46" rx="7" fill={shade(outfit.top, 0.2)} opacity={0.35} />
+            <Rect x="1" y="0" width="14" height="46" rx="7" fill={sleeve} />
+            <Rect x="1" y="0" width="14" height="46" rx="7" fill={shade(sleeve, 0.2)} opacity={0.35} />
             <Circle cx="8" cy="49" r="7" fill={skin} />
           </Svg>
         </Animated.View>
@@ -227,7 +276,7 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
       {/* Right arm */}
       <Animated.View style={[part(torsoX + torsoW - 7, 76, 16, 58), { transform: [{ translateY: rightArm }] }]}>
         <Svg width="100%" height="100%" viewBox="0 0 16 58">
-          <Rect x="1" y="0" width="14" height="46" rx="7" fill={outfit.top} />
+          <Rect x="1" y="0" width="14" height="46" rx="7" fill={sleeve} />
           <Circle cx="8" cy="49" r="7" fill={skin} />
         </Svg>
       </Animated.View>
@@ -241,11 +290,84 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
       >
         <Svg width="100%" height="100%" viewBox="0 0 64 70" preserveAspectRatio="none">
           <Rect x="24" y="0" width="16" height="16" rx="6" fill={shade(skin, 0.12)} />
-          <Path d="M4 28A20 20 0 0 1 24 8h16a20 20 0 0 1 20 20v34a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill={outfit.top} />
-          <Path d="M4 28A20 20 0 0 1 24 8h4c-10 6-14 14-14 26v36h-2a8 8 0 0 1-8-8z" fill={shade(outfit.top, 0.2)} opacity={0.3} />
-          <Path d="M24 8l8 10 8-10" stroke={outfit.trim} strokeWidth={3} fill={shade(skin, 0.12)} strokeLinejoin="round" />
-          <Rect x="4" y="60" width="56" height="5" fill={outfit.trim} opacity={0.7} />
+          {look === "female" ? (
+            <>
+              {/* A tailored top: nipped at the waist, flared to a curved hem, with a scoop neck. */}
+              <Path d="M5 28A19 19 0 0 1 24 8h16a19 19 0 0 1 19 20c0 9-5 12-5 20s8 9 8 16a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6c0-7 8-8 8-16S5 37 5 28z" fill={outfit.top} />
+              <Path d="M5 28A19 19 0 0 1 24 8h3c-9 6-12 12-12 22 0 8 3 12 3 18s-6 12-6 22H8a6 6 0 0 1-6-6c0-7 8-8 8-16S5 37 5 28z" fill={shade(outfit.top, 0.2)} opacity={0.3} />
+              <Path d="M22 8q10 15 20 0" stroke={outfit.trim} strokeWidth={3} fill={shade(skin, 0.12)} strokeLinejoin="round" />
+              <Path d="M3 62q29 9 58 0" stroke={outfit.trim} strokeWidth={3.400} fill="none" strokeLinecap="round" />
+              <Path d="M11 47q21 5 42 0" stroke={outfit.trim} strokeWidth={1.600} fill="none" opacity={0.6} />
+              {(avatar.outfit === "kurta" || avatar.outfit === "festive") && (
+                <>
+                  <Path d="M32 20v30" stroke={outfit.trim} strokeWidth={2} strokeLinecap="round" />
+                  {/* A dupatta worn across one shoulder. */}
+                  <Path d="M42 8l14 6c2 6 2 12 0 18L26 70H12z" fill={mix(outfit.trim, "#FFFFFF", 0.25)} opacity={0.92} />
+                  <Path d="M12 70l44-38" stroke={shade(outfit.trim, 0.2)} strokeWidth={1.600} opacity={0.6} />
+                </>
+              )}
+            </>
+          ) : look === "male" ? (
+            <>
+              {/* A structured shirt: square shoulders, a collar and a placket. */}
+              <Path d="M2 26A18 18 0 0 1 20 8h24a18 18 0 0 1 18 18v38a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6z" fill={outfit.top} />
+              <Path d="M2 26A18 18 0 0 1 20 8h5c-9 6-12 13-12 24v38H8a6 6 0 0 1-6-6z" fill={shade(outfit.top, 0.2)} opacity={0.3} />
+              <Path d="M24 7h16l-8 9z" fill={shade(skin, 0.12)} />
+              <Path d="M23 6l9 10-10 7zM41 6l-9 10 10 7z" fill={mix(outfit.top, "#FFFFFF", 0.45)} stroke={outfit.trim} strokeWidth={1.400} strokeLinejoin="round" />
+              <Path d="M32 17v46" stroke={outfit.trim} strokeWidth={1.800} />
+              <Circle cx="32" cy="28" r="1.500" fill={outfit.trim} />
+              <Circle cx="32" cy="40" r="1.500" fill={outfit.trim} />
+              <Circle cx="32" cy="52" r="1.500" fill={outfit.trim} />
+              <Rect x="41" y="30" width="11" height="10" rx="1.500" fill="none" stroke={outfit.trim} strokeWidth={1.400} />
+              <Rect x="2" y="61" width="60" height="5" fill={outfit.trim} opacity={0.7} />
+            </>
+          ) : (
+            <>
+              {/* An open hooded jacket over a tee. */}
+              <Path d="M10 14q22-18 44 0l-6 8H16z" fill={shade(outfit.top, 0.28)} />
+              <Path d="M4 28A20 20 0 0 1 24 8h16a20 20 0 0 1 20 20v34a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8z" fill={outfit.top} />
+              <Path d="M4 28A20 20 0 0 1 24 8h4c-10 6-14 14-14 26v36h-2a8 8 0 0 1-8-8z" fill={shade(outfit.top, 0.2)} opacity={0.3} />
+              <Path d="M25 8h14l2 62H23z" fill={mix(outfit.top, "#FFFFFF", 0.62)} />
+              <Path d="M24 8l8 9 8-9" stroke={mix(outfit.top, "#FFFFFF", 0.3)} strokeWidth={2.600} fill={shade(skin, 0.12)} strokeLinejoin="round" />
+              <Path d="M25 12l-2 58M39 12l2 58" stroke={outfit.trim} strokeWidth={2.200} />
+              <Path d="M27 20v10M37 20v10" stroke="#FFFFFF" strokeWidth={1.600} strokeLinecap="round" opacity={0.85} />
+              <Path d="M8 50h13M43 50h13" stroke={outfit.trim} strokeWidth={2} strokeLinecap="round" />
+              <Rect x="4" y="63" width="19" height="7" rx="3" fill={outfit.trim} opacity={0.75} />
+              <Rect x="41" y="63" width="19" height="7" rx="3" fill={outfit.trim} opacity={0.75} />
+            </>
+          )}
           {avatar.accessory === "scarf" && <Path d="M18 10h28v8H18zM38 16l6 22h-8l-2-22z" fill="#E0A030" />}
+          {coat && (
+            <>
+              <Path d="M4 28A20 20 0 0 1 24 8l5 14v48H12a8 8 0 0 1-8-8z" fill="#F7F5EF" />
+              <Path d="M60 28A20 20 0 0 0 40 8l-5 14v48h17a8 8 0 0 0 8-8z" fill="#F7F5EF" />
+              <Path d="M24 8l5 14v48M40 8l-5 14v48" stroke="#D5D0C4" strokeWidth={1.600} fill="none" />
+              <Rect x="42" y="44" width="12" height="12" rx="2" fill="none" stroke="#D5D0C4" strokeWidth={1.600} />
+              {gear === "labcoat" && <Path d="M45 38v9M49 39v8" stroke="#1C9AA0" strokeWidth={2.400} strokeLinecap="round" />}
+              {gear === "coat" && (
+                <>
+                  <Path d="M22 12c-4 16 2 26 10 26s14-10 10-26" stroke="#3B3A78" strokeWidth={2.600} fill="none" strokeLinecap="round" />
+                  <Circle cx="32" cy="40" r="4.500" fill="#9AA3B5" stroke="#3B3A78" strokeWidth={2} />
+                </>
+              )}
+            </>
+          )}
+          {gear === "backpack" && (
+            <>
+              <Rect x="11" y="9" width="7" height="54" rx="3" fill="#D8483F" />
+              <Rect x="46" y="9" width="7" height="54" rx="3" fill="#D8483F" />
+              <Rect x="11" y="34" width="7" height="4" fill="#F7F5EF" opacity={0.7} />
+              <Rect x="46" y="34" width="7" height="4" fill="#F7F5EF" opacity={0.7} />
+            </>
+          )}
+          {gear === "lanyard" && (
+            <>
+              <Path d="M23 10 32 40 41 10" stroke="#1C9AA0" strokeWidth={2.600} fill="none" strokeLinejoin="round" />
+              <Rect x="25" y="39" width="14" height="17" rx="2.500" fill="#F7F5EF" stroke="#D5D0C4" strokeWidth={1} />
+              <Circle cx="32" cy="45" r="3" fill="#9AA3B5" />
+              <Path d="M28 52h8" stroke="#9AA3B5" strokeWidth={1.800} strokeLinecap="round" />
+            </>
+          )}
           {sling && (
             <>
               <Path d="M54 14 8 40l10 16h30z" fill="#F4F1EA" />
@@ -267,8 +389,23 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
           <Circle cx="24" cy="56" r="5" fill="#E86A6A" opacity={effect === "exhausted" || effect === "heartbroken" ? 0 : 0.28} />
           <Circle cx="60" cy="56" r="5" fill="#E86A6A" opacity={effect === "exhausted" || effect === "heartbroken" ? 0 : 0.28} />
           {hairFront()}
+          {avatar.facialHair === "stubble" && <Path d="M15 52a27 27 0 0 0 54 0c-3 15-14 22-27 22S18 67 15 52z" fill={hair} opacity={0.24} />}
+          {avatar.facialHair === "beard" && <Path d="M13 48c2 4 4 6 7 7 4 3 12 1 22 1s18 2 22-1c3-1 5-3 7-7-1 17-13 27-29 27S14 65 13 48z" fill={hair} />}
+          {look === "male" && !sleeping && effect !== "bandaged" && <Path d="M25 37.500h11M48 37.500h11" stroke={mix(hair, skin, 0.2)} strokeWidth={2.800} strokeLinecap="round" />}
           {eyes()}
+          {look === "female" && !sleeping && !blinking && (
+            <Path d="M25.500 43l-3-2.500M58.500 43l3-2.500M26 40.500l-2-3M58 40.500l2-3" stroke={INK} strokeWidth={1.600} strokeLinecap="round" />
+          )}
           {mouth()}
+          {(avatar.facialHair === "moustache" || avatar.facialHair === "beard") && (
+            <Path d="M31 56.500q5.500-4.500 11-1q5.500-3.500 11 1q-5.500 3-11 1q-5.500 2-11-1z" fill={avatar.facialHair === "beard" ? mix(hair, "#000000", 0.15) : hair} />
+          )}
+          {look === "female" && (
+            <>
+              <Circle cx="11.500" cy="56" r="2.800" fill="#F5C542" />
+              <Circle cx="72.500" cy="56" r="2.800" fill="#F5C542" />
+            </>
+          )}
           {effect === "heartbroken" && <Path d="M29 52c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z" fill="#5DB7E8" />}
           {avatar.accessory === "glasses" && (
             <>
@@ -277,7 +414,22 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
               <Path d="M39.500 46h5" stroke={INK} strokeWidth={2.200} />
             </>
           )}
-          {avatar.accessory === "hat" && (
+          {gear === "headphones" && (
+            <>
+              <Path d="M9 46a33 33 0 0 1 66 0" stroke="#2A2740" strokeWidth={5} fill="none" strokeLinecap="round" />
+              <Rect x="2" y="38" width="13" height="22" rx="6" fill="#1C9AA0" />
+              <Rect x="69" y="38" width="13" height="22" rx="6" fill="#1C9AA0" />
+            </>
+          )}
+          {gear === "hardhat" && (
+            <>
+              <Path d="M12 31a30 30 0 0 1 60 0z" fill="#F6C02B" />
+              <Rect x="38" y="1" width="8" height="28" rx="4" fill="#E0A615" />
+              <Rect x="5" y="28" width="74" height="8" rx="4" fill="#E0A615" />
+              <Path d="M20 22a24 24 0 0 1 12-14" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" fill="none" opacity={0.5} />
+            </>
+          )}
+          {avatar.accessory === "hat" && gear !== "hardhat" && (
             <>
               <Path d="M14 30a28 28 0 0 1 56 0z" fill="#D8483F" />
               <Rect x="6" y="28" width="72" height="7" rx="3.500" fill="#B4362F" />
@@ -297,11 +449,11 @@ export function Avatar({ avatar, pose = "standing", size = 160, animated = true,
 }
 
 /** A small bust for cards and lists. */
-export function AvatarBust({ avatar, size = 44 }: { avatar: AvatarData; size?: number }) {
+export function AvatarBust({ avatar, gender, size = 44 }: { avatar: AvatarData; gender?: string | null; size?: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", alignItems: "center", backgroundColor: "#E6E8F3" }}>
       <View style={{ marginTop: size * 0.08 }}>
-        <Avatar avatar={avatar} size={size * 2.3} animated={false} />
+        <Avatar avatar={avatar} gender={gender} size={size * 2.3} animated={false} />
       </View>
     </View>
   );

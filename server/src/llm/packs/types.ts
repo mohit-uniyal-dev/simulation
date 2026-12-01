@@ -4,6 +4,7 @@ import type {
   GenerateLifeStoryOutput,
   LifeFacts,
   PlanBlock,
+  Profession,
   StatDeltas,
 } from "@sim/shared";
 
@@ -106,6 +107,8 @@ export interface StoryPack {
   /** Locale code this pack belongs to. */
   code: string;
   tracks: Track[];
+  /** Starter professions with their own early-phase story. The designer is the pack’s own arc. */
+  careers?: Partial<Record<Profession, Career>>;
   /** Cities by re-roll variant. */
   cities: string[];
   /** Every name the days and crossroads refer to must appear in `npcs` for the phase. */
@@ -141,3 +144,26 @@ export interface StoryPack {
 }
 
 export const first = (name: string) => name.split(" ")[0]!;
+
+/**
+ * A starter profession told in full for the "early" phase of a pack: its own workplace,
+ * people, days and dilemmas. Later phases reuse the pack's shared arc with this career's
+ * job titles. `days` and `crossroads` may be left out, and the pack's own early ones are used.
+ */
+export interface Career {
+  track: Track;
+  /** Where they live at the start, for the facts. */
+  home?: string;
+  backstory?: (c: StoryContext) => string;
+  /** 2-4 short habits, 1-3 goals, 0-3 fears. */
+  routines?: (c: StoryContext) => string[];
+  goals?: (c: StoryContext) => string[];
+  fears?: string[];
+  /** The same five people as the pack's early cast (same names and roles), described for this career. */
+  npcs?: GenerateLifeStoryOutput["npcs"];
+  /** Two or three distinct days. Each must add up to 1440 minutes. */
+  days?: Seg[][];
+  /** Three or four dilemmas that belong to this working life. */
+  crossroads?: Crossroad[];
+  notable?: NotableEvent[];
+}

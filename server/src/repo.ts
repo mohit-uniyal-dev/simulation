@@ -5,6 +5,7 @@ import {
   type Character,
   type GenerateLifeStoryOutput,
   type LifeStory,
+  type Profession,
   type SimState,
   type Traits,
   type User,
@@ -42,6 +43,7 @@ export function toCharacter(r: Row): Character {
     gender: r.gender,
     startAgeYears: r.start_age_years,
     locale: r.locale ?? "GLOBAL",
+    profession: r.profession ?? "designer",
     traits: r.traits,
     avatar: r.avatar,
     portraitUrl: r.portrait_url,
@@ -117,6 +119,7 @@ export interface NewCharacter {
   gender: string;
   startAgeYears: number;
   locale: string;
+  profession: Profession;
   traits: Traits;
   avatar: Avatar;
 }
@@ -139,8 +142,8 @@ export async function insertDraft(
 
   await q.query(
     `WITH c AS (
-       INSERT INTO characters (id, user_id, name, gender, start_age_years, traits, avatar, status, sim_started_at, created_at, locale)
-       VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::timestamptz, $10::timestamptz, $20)
+       INSERT INTO characters (id, user_id, name, gender, start_age_years, traits, avatar, status, sim_started_at, created_at, locale, profession)
+       VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::timestamptz, $10::timestamptz, $20, $21)
      ), l AS (
        INSERT INTO life_stories (character_id, backstory, facts, chapter, routine_template, portrait_prompt)
        VALUES ($1::uuid, $11, $12::jsonb, $13, $14::jsonb, $15)
@@ -159,7 +162,7 @@ export async function insertDraft(
       status, startedAt, now.toISOString(),
       story.backstory, json(story.facts), story.chapter, json(story.routineTemplate), story.portraitPrompt,
       json(npcs), json(story.initialState.needs), story.initialState.money, Boolean(opts.activate),
-      input.locale,
+      input.locale, input.profession,
     ],
   );
 
@@ -172,6 +175,7 @@ export async function insertDraft(
       gender: input.gender,
       startAgeYears: input.startAgeYears,
       locale: input.locale,
+      profession: input.profession,
       traits: input.traits,
       avatar: input.avatar,
       portraitUrl: null,

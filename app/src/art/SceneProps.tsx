@@ -490,6 +490,113 @@ const DRAW: Record<string, () => ReactNode> = {
       <Path d="M66 14h14l-3 8H69z" fill={C.marigold} />
     </>
   ),
+  blackboard: () => (
+    <>
+      {shadow(50, 40)}
+      <Rect x="14" y="74" width="5" height="22" fill={C.woodDark} />
+      <Rect x="81" y="74" width="5" height="22" fill={C.woodDark} />
+      <Rect x="6" y="18" width="88" height="58" rx="3" fill={C.wood} />
+      <Rect x="10" y="22" width="80" height="50" rx="1.500" fill="#2F5D50" />
+      <Path d="M18 34h30M18 43h44M18 52h22" stroke={C.white} strokeWidth={2.400} strokeLinecap="round" opacity={0.85} />
+      <Path d="M62 58l8-14 8 14z" stroke={C.marigold} strokeWidth={2} fill="none" strokeLinejoin="round" />
+      <Rect x="40" y="73" width="20" height="3" rx="1" fill={C.white} />
+    </>
+  ),
+  schoolDesk: () => (
+    <>
+      {shadow(50, 34)}
+      <Rect x="14" y="52" width="72" height="8" rx="2" fill={C.woodLight} />
+      <Rect x="20" y="60" width="5" height="35" fill={C.metalDark} />
+      <Rect x="75" y="60" width="5" height="35" fill={C.metalDark} />
+      <Rect x="24" y="74" width="52" height="4" fill={C.metal} />
+      <Rect x="30" y="44" width="22" height="8" rx="1.500" fill={C.coral} />
+      <Rect x="32" y="40" width="22" height="5" rx="1.500" fill={C.teal} />
+      <Rect x="62" y="40" width="4" height="12" rx="2" fill={C.marigold} />
+    </>
+  ),
+  hospitalBed: () => (
+    <>
+      {shadow(50, 46)}
+      <Rect x="6" y="38" width="6" height="56" rx="3" fill={C.metal} />
+      <Rect x="88" y="52" width="6" height="42" rx="3" fill={C.metal} />
+      <Rect x="8" y="64" width="84" height="8" rx="3" fill={C.metalDark} />
+      <Rect x="10" y="54" width="80" height="12" rx="5" fill={C.white} />
+      <Rect x="12" y="46" width="24" height="12" rx="5" fill={C.glass} />
+      <Rect x="42" y="52" width="48" height="14" rx="5" fill={C.sky} />
+      <Circle cx="14" cy="93" r="4" fill={C.ink} />
+      <Circle cx="88" cy="93" r="4" fill={C.ink} />
+      <Rect x="60" y="72" width="22" height="14" rx="2" fill={C.white} />
+      <Path d="M64 77h14M64 81h9" stroke={C.metal} strokeWidth={1.800} strokeLinecap="round" />
+    </>
+  ),
+  ivStand: () => (
+    <>
+      {shadow(50, 16)}
+      <Rect x="48" y="12" width="4" height="82" rx="2" fill={C.metal} />
+      <Path d="M36 14h28" stroke={C.metal} strokeWidth={4} strokeLinecap="round" />
+      <Rect x="28" y="16" width="16" height="24" rx="5" fill={C.glass} />
+      <Rect x="28" y="28" width="16" height="12" rx="5" fill={C.sky} />
+      <Path d="M36 40v26" stroke={C.sky} strokeWidth={1.800} />
+      <Path d="M36 94h28" stroke={C.metalDark} strokeWidth={5} strokeLinecap="round" />
+    </>
+  ),
+  labBench: () => (
+    <>
+      {shadow(50, 44)}
+      <Rect x="6" y="60" width="88" height="8" rx="2" fill={C.white} />
+      <Rect x="10" y="68" width="80" height="27" rx="2" fill={C.metal} />
+      <Rect x="14" y="72" width="34" height="19" rx="2" fill={C.metalDark} />
+      <Rect x="52" y="72" width="34" height="19" rx="2" fill={C.metalDark} />
+      <Path d="M22 40h8M24 40v8l-7 12h18l-7-12v-8" fill={C.glass} stroke={C.metalDark} strokeWidth={1.500} strokeLinejoin="round" />
+      <Path d="M19.500 55h13l2.500 5H17z" fill={C.teal} />
+      <Rect x="42" y="36" width="7" height="24" rx="3.500" fill={C.glass} stroke={C.metalDark} strokeWidth={1.500} />
+      <Rect x="42" y="48" width="7" height="12" rx="3.500" fill={C.coral} />
+      <Rect x="53" y="40" width="7" height="20" rx="3.500" fill={C.glass} stroke={C.metalDark} strokeWidth={1.500} />
+      <Rect x="53" y="50" width="7" height="10" rx="3.500" fill={C.marigold} />
+      <Rect x="68" y="34" width="6" height="22" fill={C.ink} />
+      <Rect x="62" y="54" width="22" height="6" rx="2" fill={C.ink} />
+      <Path d="M71 36l10-8" stroke={C.ink} strokeWidth={5} strokeLinecap="round" />
+      <Circle cx="82" cy="27" r="4" fill={C.metal} />
+    </>
+  ),
+  scaffold: () => (
+    <>
+      {shadow(50, 44)}
+      <Rect x="22" y="6" width="56" height="90" fill="#C9C2B6" />
+      {[14, 36, 58].map((y) => (
+        <Rect key={y} x="30" y={y} width="14" height="14" fill="#8E97A8" />
+      ))}
+      {[14, 36, 58].map((y) => (
+        <Rect key={`r${y}`} x="56" y={y} width="14" height="14" fill="#8E97A8" />
+      ))}
+      <Path d="M12 96V10M88 96V10M50 96V10" stroke={C.marigoldDark} strokeWidth={3} />
+      <Path d="M10 30h80M10 54h80M10 78h80" stroke={C.marigold} strokeWidth={3.500} />
+      <Path d="M12 30l38 24M50 54l38 24" stroke={C.marigoldDark} strokeWidth={1.800} opacity={0.7} />
+      <Rect x="14" y="76" width="34" height="4" fill={C.woodLight} />
+      <Rect x="52" y="52" width="34" height="4" fill={C.woodLight} />
+    </>
+  ),
+  mixer: () => (
+    <>
+      {shadow(50, 36)}
+      <Path d="M20 92l12-30M70 92 60 62" stroke={C.metalDark} strokeWidth={5} strokeLinecap="round" />
+      <Path d="M30 30h34l12 22-10 20H30l-10-20z" fill={C.marigold} />
+      <Path d="M30 30h10L28 72h2L20 52z" fill={C.marigoldDark} opacity={0.6} />
+      <Path d="M22 50h56" stroke={C.ink} strokeWidth={3} opacity={0.5} />
+      <Circle cx="24" cy="90" r="7" fill={C.ink} />
+      <Circle cx="68" cy="90" r="7" fill={C.ink} />
+      <Circle cx="24" cy="90" r="2.500" fill={C.metal} />
+      <Circle cx="68" cy="90" r="2.500" fill={C.metal} />
+    </>
+  ),
+  cone: () => (
+    <>
+      {shadow(50, 26)}
+      <Path d="M42 20h16l14 66H28z" fill={C.coral} />
+      <Path d="M38.500 40h23l2.500 12H36zM33 66h34l2 10H31z" fill={C.white} />
+      <Rect x="18" y="86" width="64" height="9" rx="3" fill={C.coral} />
+    </>
+  ),
   phone: () => (
     <>
       <Rect x="30" y="8" width="40" height="84" rx="9" fill={C.ink} />

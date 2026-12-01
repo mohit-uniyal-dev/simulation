@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_PROFESSION, PROFESSIONS } from "../professions";
 import {
   ACTIVITY_TYPES,
   CAUSE_OF_DEATH_CATEGORIES,
@@ -57,7 +58,11 @@ export const AvatarSchema = z.object({
   hairColor: z.string(),
   outfit: z.string(),
   accessory: z.string().nullable().default(null),
+  /** "stubble", "moustache" or "beard". */
+  facialHair: z.string().nullish(),
 });
+
+export const ProfessionSchema = z.enum(PROFESSIONS);
 
 export const CharacterStatusSchema = z.enum(["draft", "active", "paused", "deceased"]);
 
@@ -92,6 +97,8 @@ export const CharacterSchema = z.object({
   startAgeYears: z.number().int().min(18).max(70),
   /** Country code of a locale pack. */
   locale: z.string().min(2).max(12).default("GLOBAL"),
+  /** The work their life starts with. */
+  profession: ProfessionSchema.default(DEFAULT_PROFESSION),
   traits: TraitsSchema,
   avatar: AvatarSchema,
   portraitUrl: z.string().nullable(),

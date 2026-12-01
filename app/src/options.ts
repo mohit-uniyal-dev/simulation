@@ -1,4 +1,4 @@
-import type { Avatar, Traits } from "@sim/shared";
+import { presentationForName, type Avatar, type Presentation, type Traits } from "@sim/shared";
 
 /** The five 1-5 personality scales shown in onboarding. Value, interest and background lists come from the locale pack. */
 export const SCALES: { key: keyof Pick<Traits, "temperament" | "ambition" | "sociability" | "riskTolerance" | "healthHabits">; title: string; low: string; high: string }[] = [
@@ -30,7 +30,12 @@ export const HAIR_COLOR: Record<string, string> = {
   teal: "#2F8F88",
 };
 
-export const HAIR_STYLES = ["short", "bob", "long", "bun", "bald"] as const;
+export const HAIR_STYLES = ["short", "bob", "long", "ponytail", "bun", "wavy", "bald"] as const;
+
+export const FACIAL_HAIR = ["none", "stubble", "moustache", "beard"] as const;
+
+/** The hair a new character starts with for each look, before the player changes it. */
+export const DEFAULT_HAIR: Record<Presentation, string> = { female: "long", male: "short", nonbinary: "wavy" };
 
 export const OUTFIT: Record<string, { top: string; bottom: string; trim: string }> = {
   casual: { top: "#4F8FD9", bottom: "#39445C", trim: "#3B74B8" },
@@ -48,10 +53,11 @@ export const ACCESSORIES = ["none", "glasses", "hat", "scarf"] as const;
 export const DEFAULT_AVATAR: Avatar = {
   body: "average",
   skin: "tan",
-  hair: "bob",
+  hair: "long",
   hairColor: "black",
   outfit: "casual",
   accessory: null,
+  facialHair: null,
 };
 
 const hash = (text: string) => {
@@ -64,14 +70,17 @@ const hash = (text: string) => {
 export function avatarForPerson(name: string, role: string): Avatar {
   const h = hash(name);
   const skins = Object.keys(SKIN);
-  const outfits = ["smart", "cozy", "sporty", "kurta", "festive", "casual"];
+  const look = presentationForName(name);
   const older = role === "family" || /^(maa|amma|appa|papa|mummy|elena)\b/i.test(name);
+  const hair = { female: ["long", "ponytail", "bun", "bob"], male: ["short", "short", "short", "bald"], nonbinary: ["wavy", "wavy", "bob", "short"] }[look];
+  const outfits = { female: ["kurta", "festive", "smart", "casual"], male: ["smart", "casual", "cozy", "sporty"], nonbinary: ["cozy", "casual", "sporty", "smart"] }[look];
   return {
-    body: ["slim", "average", "broad"][h % 3]!,
+    body: look === "male" ? ["average", "broad", "broad"][h % 3]! : ["slim", "average", "average"][h % 3]!,
     skin: skins[(h >>> 3) % skins.length]!,
-    hair: ["short", "long", "bun", "bob"][(h >>> 6) % 4]!,
+    hair: older && look === "female" ? "bun" : hair[(h >>> 6) % hair.length]!,
     hairColor: older ? "grey" : ["black", "brown", "black", "auburn"][(h >>> 9) % 4]!,
     outfit: outfits[(h >>> 12) % outfits.length]!,
     accessory: (h >>> 15) % 4 === 0 ? "glasses" : null,
+    facialHair: look === "male" ? [null, "stubble", "moustache", "beard"][(h >>> 18) % 4]! : null,
   };
 }

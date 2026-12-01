@@ -1,4 +1,4 @@
-import type { Crossroad, NotableEvent, Phase, Seg, StoryContext, StoryPack, Track } from "./types";
+import type { Career, Crossroad, NotableEvent, Phase, Seg, StoryContext, StoryPack, Track } from "./types";
 import { first } from "./types";
 
 /**
@@ -41,6 +41,89 @@ const TRACKS: Track[] = [
     firstWin: "First dish of their own on the specials board",
   },
 ];
+
+/**
+ * Starter professions in the Global setting. Each has its own workplace and job titles;
+ * the days and dilemmas are the pack's shared ones, told at that workplace.
+ */
+const career = (
+  employer: string,
+  workplace: string,
+  workScene: Track["workScene"],
+  jobs: Track["jobs"],
+  sideGig: string,
+  bigJob: string,
+  firstWin: string,
+  home: string,
+  /** What brought them here and what the days are made of. */
+  intro: string,
+): Career => ({
+  track: { employer, workplace, workScene, jobs, sideGig, bigJob, firstWin },
+  home,
+  backstory: (c) =>
+    `${c.name} is ${c.age} and three months into ${home.charAt(0).toLowerCase() + home.slice(1)} in ${c.city}. ${c.background} ${intro} ` +
+    `${MENTOR}, who runs things there, reads everything twice and says almost nothing; ${RIVAL}, who started the same week, is already standing nearest the door when praise is handed out. ` +
+    `${FRIEND} lives two streets away and turns up unannounced with a plan. Lunch is usually at the Blue Door Cafe, partly for the coffee and partly because of ${first(LOVE)} behind the counter. ` +
+    `Evenings belong to ${c.interest.toLowerCase()} when there is any energy left. There is not much money and there is no plan B. ${c.name} wants this to be the year something starts.`,
+});
+
+const CAREERS: StoryPack["careers"] = {
+  student: career(
+    "Harbour City University",
+    "library",
+    "library_study",
+    { early: "Second-year engineering student", mid: "Senior lecturer", late: "Emeritus lecturer, three days a week" },
+    "tutoring two first-years before their resits",
+    "the final-year project showcase",
+    "First paper pinned on the department noticeboard",
+    "A shared room in a student hall",
+    "The degree is the reason for all of it: second year of engineering at Harbour City University, lectures at nine, the library until it closes, and an allowance that runs out a week before the month does.",
+  ),
+  teacher: career(
+    "Quayside School",
+    "staff room",
+    "office_desk_work",
+    { early: "Secondary school teacher", mid: "Head of department", late: "Mentor teacher, three days a week" },
+    "evening tutoring for three exam students",
+    "the school inspection week",
+    "First class to beat the year's exam average",
+    "A small flat above a bakery",
+    "The job is the reason for all of it: a first teaching post at Quayside School, five classes a day, and a bag of marking that comes home every night.",
+  ),
+  doctor: career(
+    "St Brendan's Hospital",
+    "ward",
+    "office_desk_work",
+    { early: "Junior doctor", mid: "Consultant physician", late: "Senior consultant, three days a week" },
+    "locum night shifts at the walk-in clinic",
+    "the winter emergency rota",
+    "First diagnosis the consultant had missed",
+    "A room in the hospital residences",
+    "The job is the reason for all of it: junior doctor at St Brendan's Hospital, ward rounds at seven, and night shifts that turn the week inside out.",
+  ),
+  scientist: career(
+    "The Tidewater Institute",
+    "lab",
+    "office_desk_work",
+    { early: "Junior research fellow", mid: "Principal investigator", late: "Emeritus fellow, three days a week" },
+    "a week of paid analysis for a water company",
+    "the five-year grant renewal",
+    "First result that held up on the third run",
+    "A studio flat near the institute",
+    "The fellowship is the reason for all of it: a bench at the Tidewater Institute, an experiment that works one run in three, and a grant clock that never stops.",
+  ),
+  construction: career(
+    "Breakwater Construction",
+    "site office",
+    "office_desk_work",
+    { early: "Junior site engineer", mid: "Project manager", late: "Consulting engineer, three days a week" },
+    "drawing up an extension for a neighbour, cash in hand",
+    "the harbour-front tower handover",
+    "First floor slab signed off under their own name",
+    "A rented room near the docks",
+    "The job is the reason for all of it: junior site engineer at Breakwater Construction, on site by seven, between a contractor who wants it fast and drawings that want it right.",
+  ),
+};
 
 const BACKSTORY: Record<Phase, (n: string, age: number, t: Track, interest: string, background: string) => string> = {
   early: (n, age, t, interest, background) =>
@@ -835,6 +918,7 @@ const RECAP: Record<Phase, { headline: (n: string, days: number) => string; fill
 export const GLOBAL_PACK: StoryPack = {
   code: "GLOBAL",
   tracks: TRACKS,
+  careers: CAREERS,
   cities: [CITY],
   npcs: NPCS,
   chapters: { early: "Finding a foothold", mid: "The climb and its cost", late: "What is left to hold" },

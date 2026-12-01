@@ -1,6 +1,8 @@
 import {
   blocksCoverDay,
+  isProfession,
   packFor,
+  professionMoney,
   type AiOutput,
   type DecisionConsequence,
   type DecisionOption,
@@ -9,11 +11,12 @@ import {
   type LifeFacts,
   type PlanBlock,
   type Presenter,
+  type Profession,
 } from "@sim/shared";
 import { seededRng } from "../engine/rng";
 import { GLOBAL_PACK } from "./packs/global";
 import { INDIA_PACK } from "./packs/india";
-import { first, type Crossroad, type Outcome, type Phase, type Seg, type StoryPack, type Track } from "./packs/types";
+import { first, type Career, type Crossroad, type Outcome, type Phase, type Seg, type StoryPack, type Track } from "./packs/types";
 
 /**
  * The keyless provider's brain. When the server runs without an API key, every AI
@@ -33,8 +36,33 @@ interface WithLocale {
 /** The story pack for a locale; countries without a hand-written story use the Global one. */
 export const storyPack = (input: WithLocale): StoryPack => STORY_PACKS[input.locale?.code ?? "GLOBAL"] ?? GLOBAL_PACK;
 
+const careersOf = (pack: StoryPack): Career[] => Object.values(pack.careers ?? {});
+
+/** The career a life belongs to, recognised by its employer. Undefined for the pack's own arc. */
+const careerOf = (pack: StoryPack, employer: string): Career | undefined => careersOf(pack).find((c) => c.track.employer === employer);
+
 const trackFor = (pack: StoryPack, employer: string): Track =>
-  pack.tracks.find((t) => t.employer === employer) ?? pack.tracks[0]!;
+  careerOf(pack, employer)?.track ?? pack.tracks.find((t) => t.employer === employer) ?? pack.tracks[0]!;
+
+/** The days, dilemmas and events for a life: the career's own while it is young, the pack's shared arc after that. */
+function chapterOf(pack: StoryPack, employer: string, phase: Phase) {
+  const career = phase === "early" ? careerOf(pack, employer) : undefined;
+  return {
+    days: career?.days ?? pack.days[phase],
+    crossroads: career?.crossroads ?? pack.crossroads[phase],
+    notable: career?.notable ?? pack.notable[phase],
+  };
+}
+
+/** Other job titles for a re-roll, so a second draft of the same profession is a different life. */
+const REROLL_TITLES: Record<Profession, string[]> = {
+  student: ["Second-year commerce student", "Second-year design student"],
+  teacher: ["Primary school teacher", "High school science teacher"],
+  doctor: ["Junior resident, paediatrics", "Junior resident, emergency medicine"],
+  scientist: ["Junior research fellow, materials", "Junior research fellow, ecology"],
+  construction: ["Junior site engineer, metro works", "Junior site engineer, housing"],
+  designer: ["Junior brand designer", "Junior product designer"],
+};
 
 // ---------------------------------------------------------------------------
 // 4.1 Life story
@@ -46,27 +74,48 @@ export function lifeStory(
     startAgeYears: number;
     traits: { ambition: number; sociability: number; healthHabits: number; interests: string[]; background: string };
     variant?: number;
+    profession?: { key: string } | null;
   },
 ): GenerateLifeStoryOutput {
   const pack = storyPack(input);
   const { name, startAgeYears, traits } = input;
   const variant = input.variant ?? 0;
   const phase = phaseForAge(startAgeYears);
+  // With a profession the work is fixed and a re-roll changes the post, the city and the pastime.
+  // Without one (older callers) a re-roll moves to the pack's next line of work.
+  const profession = isProfession(input.profession?.key) ? input.profession.key : null;
+  const career = profession ? pack.careers?.[profession] : undefined;
+  const base = career?.track ?? (profession ? pack.tracks[0]! : pack.tracks[variant % pack.tracks.length]!);
+  const titles = profession ? REROLL_TITLES[profession] : [];
+  const track: Track =
+    profession && variant > 0 && phase === "early" ? { ...base, jobs: { ...base.jobs, early: titles[(variant - 1) % titles.length]! } } : base;
+  const told = phase === "early" ? career : undefined;
   const context = {
     name,
     age: startAgeYears,
-    track: pack.tracks[variant % pack.tracks.length]!,
+    track,
     city: pack.cities[variant % pack.cities.length]!,
     interest: traits.interests[variant % traits.interests.length] ?? "Reading",
     background: traits.background,
     ambitious: traits.ambition >= 4,
   };
 
+  const packFacts = pack.facts(phase, context);
+  const facts: LifeFacts = told
+    ? {
+        ...packFacts,
+        home: told.home ?? packFacts.home,
+        routines: told.routines?.(context) ?? packFacts.routines,
+        goals: told.goals?.(context) ?? packFacts.goals,
+        fears: told.fears ?? packFacts.fears,
+      }
+    : packFacts;
+
   return {
-    backstory: pack.backstory[phase](context),
-    facts: pack.facts(phase, context),
+    backstory: (told?.backstory ?? pack.backstory[phase])(context),
+    facts,
     chapter: pack.chapters[phase],
-    npcs: pack.npcs[phase],
+    npcs: told?.npcs ?? pack.npcs[phase],
     initialState: {
       needs: {
         energy: phase === "mid" ? 62 : 80,
@@ -75,9 +124,10 @@ export function lifeStory(
         health: { early: 88, mid: 76, late: 68 }[phase] + (traits.healthHabits - 3) * 3,
         social: Math.min(90, 30 + traits.sociability * 10),
       },
-      money: pack.startingMoney[phase],
+      // A chosen profession sets the first bank balance; later starts use the pack's own.
+      money: profession && phase === "early" ? professionMoney(profession, pack.code).startingMoney : pack.startingMoney[phase],
     },
-    routineTemplate: buildDay(pack.days[phase][0]!, context.track, new Map()),
+    routineTemplate: buildDay((told?.days ?? pack.days[phase])[0]!, context.track, new Map()),
     portraitPrompt: pack.portraitPrompt(context, phase),
   };
 }
@@ -107,10 +157,14 @@ function buildDay(segs: Seg[], track: Track, npcIds: Map<string, string>): PlanB
 
 // Fail fast at startup if an authored day does not add up to 24 hours.
 for (const pack of Object.values(STORY_PACKS)) {
-  for (const [phase, days] of Object.entries(pack.days)) {
+  const authored: [string, Seg[][], Track][] = [
+    ...Object.entries(pack.days).map(([phase, days]): [string, Seg[][], Track] => [phase, days, pack.tracks[0]!]),
+    ...Object.entries(pack.careers ?? {}).map(([key, career]): [string, Seg[][], Track] => [key, career.days ?? [], career.track]),
+  ];
+  for (const [label, days, track] of authored) {
     days.forEach((segs, i) => {
-      if (!blocksCoverDay(buildDay(segs, pack.tracks[0]!, new Map()))) {
-        throw new Error(`story pack ${pack.code}: ${phase} day ${i} does not cover 0-1440 minutes`);
+      if (!blocksCoverDay(buildDay(segs, track, new Map()))) {
+        throw new Error(`story pack ${pack.code}: ${label} day ${i} does not cover 0-1440 minutes`);
       }
     });
   }
@@ -126,6 +180,7 @@ export function dayPlan(
     simDay: number;
     npcs: { id: string; name: string }[];
     memory?: { days?: string[] };
+    profession?: { key: string } | null;
   },
 ): AiOutput<"GenerateDayPlan"> {
   const pack = storyPack(input);
@@ -134,9 +189,7 @@ export function dayPlan(
   const phase = phaseForAge(input.ageYears);
   const track = trackFor(pack, input.facts.employer);
   const npcIds = new Map(input.npcs.map((n) => [n.name, n.id]));
-  const days = pack.days[phase];
-  const crossroads = pack.crossroads[phase];
-  const notable = pack.notable[phase];
+  const { days, crossroads, notable } = chapterOf(pack, input.facts.employer, phase);
   const event = notable[simDay % notable.length]!;
 
   // Do not bring back a dilemma the character faced in the last few days.
@@ -195,9 +248,7 @@ export function dayPlan(
 const optionsKey = (options: { label: string }[]) => options.map((o) => o.label).join("|");
 const BY_OPTIONS = new Map(
   Object.values(STORY_PACKS).flatMap((pack) =>
-    Object.values(pack.crossroads)
-      .flat()
-      .map((c) => [optionsKey(c.options), c] as const),
+    [...Object.values(pack.crossroads).flat(), ...careersOf(pack).flatMap((c) => c.crossroads ?? [])].map((c) => [optionsKey(c.options), c] as const),
   ),
 );
 

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { DEFAULT_LOCALE, LOCALE_CHOICES, type CharacterDraftResponse, type DemoPreset } from "@sim/shared";
+import { DEFAULT_LOCALE, DEFAULT_PROFESSION, LOCALE_CHOICES, PROFESSIONS, PROFESSION_INFO, formatMoney, professionMoney, type CharacterDraftResponse, type DemoPreset, type Profession } from "@sim/shared";
 import { api } from "../api";
+import { Icon } from "../art/Icons";
+import { PROFESSION_ICON } from "./ProfessionPicker";
 import { colors, fonts, radius, shadow, space } from "../theme";
 import { Chip, ErrorText } from "./ui";
 
@@ -19,14 +21,17 @@ interface Props {
 /** Ready-made lives for demo servers, in India or the Global setting. Picking one replaces this device's current life. */
 export function DemoPresets({ onStarted }: Props) {
   const [locale, setLocale] = useState(DEFAULT_LOCALE);
+  const [profession, setProfession] = useState<Profession>(DEFAULT_PROFESSION);
   const [busy, setBusy] = useState<DemoPreset | null>(null);
+  const info = PROFESSION_INFO[profession];
+  const money = professionMoney(profession, locale);
   const [error, setError] = useState("");
 
   async function start(preset: DemoPreset) {
     setBusy(preset);
     setError("");
     try {
-      onStarted(await api.demoPreset(preset, locale));
+      onStarted(await api.demoPreset(preset, locale, profession));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start that life.");
       setBusy(null);
@@ -41,18 +46,43 @@ export function DemoPresets({ onStarted }: Props) {
           <Chip key={c.code} testID={`quick-locale-${c.code}`} label={c.country} selected={locale === c.code} onPress={() => setLocale(c.code)} />
         ))}
       </View>
+      <View style={styles.jobs}>
+        {PROFESSIONS.map((key) => {
+          const selected = key === profession;
+          return (
+            <Pressable
+              key={key}
+              testID={`quick-profession-${key}`}
+              accessibilityRole="button"
+              accessibilityLabel={PROFESSION_INFO[key].label}
+              accessibilityState={{ selected }}
+              aria-selected={selected}
+              onPress={() => setProfession(key)}
+              style={[styles.job, selected && styles.jobSelected]}
+            >
+              <Icon name={PROFESSION_ICON[key]} size={20} color={selected ? "#FFFFFF" : colors.primaryDark} />
+              <Text style={[styles.jobLabel, selected && { color: "#FFFFFF" }]} numberOfLines={1}>
+                {PROFESSION_INFO[key].label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.jobNote} testID="quick-profession-note">
+        {info.vibe}. {formatMoney(money.monthlyPay, locale)} a month ({info.payLabel}); starts at {info.startAgeYears} with {formatMoney(money.startingMoney, locale)}.
+      </Text>
       {PRESETS.map((p) => (
         <Pressable
           key={p.key}
           testID={`demo-preset-${p.key}`}
           accessibilityRole="button"
-          accessibilityLabel={`Age ${p.age}. ${p.title}`}
+          accessibilityLabel={`Age ${p.key === "fresh" ? info.startAgeYears : p.age}. ${p.title}`}
           disabled={busy !== null}
           onPress={() => start(p.key)}
           style={({ pressed }) => [styles.preset, (pressed || busy === p.key) && { opacity: 0.6 }, busy !== null && busy !== p.key && { opacity: 0.4 }]}
         >
           <View style={styles.age}>
-            <Text style={styles.ageText}>{p.age}</Text>
+            <Text style={styles.ageText}>{p.key === "fresh" ? info.startAgeYears : p.age}</Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{p.title}</Text>
@@ -85,6 +115,11 @@ export function DemoPresetsModal({ onStarted, onClose }: Props & { onClose: () =
 const styles = StyleSheet.create({
   toggle: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: 2 },
   toggleLabel: { fontSize: 13, fontFamily: fonts.bodyMedium, color: colors.muted },
+  jobs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  job: { flexBasis: "30%", flexGrow: 1, alignItems: "center", gap: 3, paddingVertical: 9, paddingHorizontal: 4, borderRadius: radius.sm, backgroundColor: colors.primarySoft },
+  jobSelected: { backgroundColor: colors.primary },
+  jobLabel: { fontSize: 12, fontFamily: fonts.bodyMedium, color: colors.primaryDark },
+  jobNote: { fontSize: 12, lineHeight: 17, fontFamily: fonts.body, color: colors.muted, marginBottom: 2 },
   preset: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: colors.bg, borderRadius: radius.md, padding: space.md, borderBottomWidth: 3, borderBottomColor: colors.line },
   age: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   ageText: { fontSize: 18, fontFamily: fonts.display, color: "#FFFFFF" },

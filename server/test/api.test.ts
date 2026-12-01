@@ -152,6 +152,18 @@ describe("character lifecycle", () => {
   });
 });
 
+describe("pause is a tester control", () => {
+  it("refuses to pause or resume a life outside dev and demo mode", async () => {
+    // This app is built the way production runs: no dev routes, no demo mode.
+    for (const action of ["pause", "resume"]) {
+      const res = await app.inject({ method: "POST", url: `/characters/3f0c1a52-8f0e-4c53-9d0a-6f1f5f0c2b11/${action}` });
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error.code).toBe("forbidden");
+    }
+    expect((await app.inject({ method: "GET", url: "/health" })).json().timeTravel).toBe(false);
+  });
+});
+
 describe("generation failure", () => {
   it("returns 502 generation_failed when the model output stays invalid", async () => {
     const db2 = createDb();

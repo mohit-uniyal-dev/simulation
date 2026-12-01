@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { DEFAULT_LOCALE, LOCALE_CHOICES, packFor, type Avatar as AvatarData, type CharacterDraftResponse, type Traits } from "@sim/shared";
+import { DEFAULT_LOCALE, DEFAULT_PROFESSION, LOCALE_CHOICES, packFor, presentationOf, professionInfo, type Avatar as AvatarData, type CharacterDraftResponse, type Profession, type Traits } from "@sim/shared";
 import { api } from "../api";
 import { Avatar } from "../components/Avatar";
 import { DemoPresets } from "../components/DemoPresets";
+import { ProfessionPicker } from "../components/ProfessionPicker";
 import { Button, Card, Chip, ChipRow, ErrorText, Scale, SectionTitle } from "../components/ui";
-import { ACCESSORIES, BODY, DEFAULT_AVATAR, GENDERS, HAIR_COLOR, HAIR_STYLES, MAX_INTERESTS, MAX_VALUES, OUTFIT, SCALES, SKIN } from "../options";
+import { ACCESSORIES, BODY, DEFAULT_AVATAR, DEFAULT_HAIR, FACIAL_HAIR, GENDERS, HAIR_COLOR, HAIR_STYLES, MAX_INTERESTS, MAX_VALUES, OUTFIT, SCALES, SKIN } from "../options";
 import { colors, fonts, radius, space } from "../theme";
 
 interface Props {
@@ -25,6 +26,7 @@ function toggle(list: string[], item: string, max: number): string[] {
 export function Onboarding({ onDraft, onDemoStart }: Props) {
   const [locale, setLocale] = useState(DEFAULT_LOCALE);
   const pack = packFor(locale);
+  const [profession, setProfession] = useState<Profession>(DEFAULT_PROFESSION);
   const [name, setName] = useState("");
   const [gender, setGender] = useState(GENDERS[0]!);
   const [scales, setScales] = useState({ temperament: 3, ambition: 3, sociability: 3, riskTolerance: 3, healthHabits: 3 });
@@ -51,7 +53,7 @@ export function Onboarding({ onDraft, onDemoStart }: Props) {
     setError("");
     try {
       const traits: Traits = { ...scales, values, interests, background };
-      onDraft(await api.createCharacter({ name: name.trim(), gender, locale, traits, avatar }));
+      onDraft(await api.createCharacter({ name: name.trim(), gender, locale, profession, traits, avatar }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -60,11 +62,18 @@ export function Onboarding({ onDraft, onDemoStart }: Props) {
   }
 
   const look = (patch: Partial<AvatarData>) => setAvatar((a) => ({ ...a, ...patch }));
+  // Each gender starts from its own hairstyle; every part can still be changed below.
+  function pickGender(g: string) {
+    setGender(g);
+    const next = presentationOf(g);
+    look({ hair: DEFAULT_HAIR[next], facialHair: next === "female" ? null : avatar.facialHair });
+  }
+  const showFacialHair = presentationOf(gender) !== "female";
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <View style={styles.hero}>
-        <Avatar avatar={avatar} size={150} />
+        <Avatar avatar={avatar} gender={gender} size={150} gear={professionInfo(profession).gear} />
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Create a life</Text>
           <Text style={styles.lead}>Describe someone. We write their story, then they live it, with or without you watching.</Text>
@@ -92,6 +101,11 @@ export function Onboarding({ onDraft, onDemoStart }: Props) {
       </Card>
 
       <Card>
+        <SectionTitle>What do they do?</SectionTitle>
+        <ProfessionPicker idPrefix="profession" value={profession} onChange={setProfession} locale={locale} />
+      </Card>
+
+      <Card>
         <SectionTitle>Who are they?</SectionTitle>
         <TextInput
           testID="name-input"
@@ -105,7 +119,7 @@ export function Onboarding({ onDraft, onDemoStart }: Props) {
         />
         <ChipRow>
           {GENDERS.map((g) => (
-            <Chip key={g} label={g} selected={gender === g} onPress={() => setGender(g)} />
+            <Chip key={g} testID={`gender-${presentationOf(g)}`} label={g} selected={gender === g} onPress={() => pickGender(g)} />
           ))}
         </ChipRow>
       </Card>
@@ -153,7 +167,7 @@ export function Onboarding({ onDraft, onDemoStart }: Props) {
       <Card>
         <SectionTitle>How they look</SectionTitle>
         <View style={styles.preview}>
-          <Avatar avatar={avatar} size={170} />
+          <Avatar avatar={avatar} gender={gender} size={170} />
         </View>
         <Text style={styles.group}>Build</Text>
         <ChipRow>
@@ -170,7 +184,7 @@ export function Onboarding({ onDraft, onDemoStart }: Props) {
         <Text style={styles.group}>Hair</Text>
         <ChipRow>
           {HAIR_STYLES.map((k) => (
-            <Chip key={k} label={cap(k)} selected={avatar.hair === k} onPress={() => look({ hair: k })} />
+            <Chip key={k} testID={`hair-${k}`} label={cap(k)} selected={avatar.hair === k} onPress={() => look({ hair: k })} />
           ))}
         </ChipRow>
         <Text style={styles.group}>Hair colour</Text>
@@ -179,6 +193,22 @@ export function Onboarding({ onDraft, onDemoStart }: Props) {
             <Chip key={k} label={cap(k)} swatch={hex} selected={avatar.hairColor === k} onPress={() => look({ hairColor: k })} />
           ))}
         </ChipRow>
+        {showFacialHair && (
+          <>
+            <Text style={styles.group}>Facial hair</Text>
+            <ChipRow>
+              {FACIAL_HAIR.map((k) => (
+                <Chip
+                  key={k}
+                  testID={`facial-hair-${k}`}
+                  label={cap(k)}
+                  selected={(avatar.facialHair ?? "none") === k}
+                  onPress={() => look({ facialHair: k === "none" ? null : k })}
+                />
+              ))}
+            </ChipRow>
+          </>
+        )}
         <Text style={styles.group}>Outfit</Text>
         <ChipRow>
           {Object.entries(OUTFIT).map(([k, o]) => (

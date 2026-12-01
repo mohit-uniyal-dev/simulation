@@ -117,14 +117,16 @@ describe("character schema", () => {
     );
   });
 
-  it("defaults the starting age on create", () => {
+  it("defaults the profession on create and leaves the starting age to it", () => {
     const req = CreateCharacterRequestSchema.parse({
       name: "Maya",
       gender: "female",
       traits: character.traits,
       avatar: character.avatar,
     });
-    expect(req.startAgeYears).toBe(22);
+    expect(req.profession).toBe("designer");
+    expect(req.startAgeYears).toBeUndefined();
+    expect(req.locale).toBe("IN");
   });
 
   it("rejects out-of-range traits", () => {

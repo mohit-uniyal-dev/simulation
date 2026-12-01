@@ -30,6 +30,9 @@ export const LocaleContextSchema = z.object({
   promptHook: z.string(),
 });
 const locale = LocaleContextSchema.optional();
+/** The starter profession and how to write it. */
+export const ProfessionContextSchema = z.object({ key: z.string(), label: z.string(), promptHook: z.string() });
+const profession = ProfessionContextSchema.optional();
 
 const MemoryContextSchema = z.object({
   chapter: z.string(),
@@ -59,6 +62,7 @@ export const GenerateLifeStoryInputSchema = z.object({
   /** 0 for the first draft; 1, 2... for re-rolls, which must differ from earlier drafts. */
   variant: z.number().int().min(0).default(0),
   locale,
+  profession,
 });
 
 export const GenerateLifeStoryOutputSchema = z.object({
@@ -85,6 +89,7 @@ export const GenerateLifeStoryOutputSchema = z.object({
 
 export const GenerateDayPlanInputSchema = z.object({
   locale,
+  profession,
   name: z.string().default(""),
   facts: LifeFactsSchema,
   traits: TraitsSchema,

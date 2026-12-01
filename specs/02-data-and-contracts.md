@@ -31,6 +31,7 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 | userId | uuid | |
 | parentCharacterId | uuid? | set for a legacy descendant |
 | name, gender, startAgeYears | | |
+| profession | enum | `student`, `teacher`, `doctor`, `scientist`, `construction`, `designer` (default). Fixed for the life. See section 8 |
 | locale | string | country code of a locale pack, default `IN`; `GLOBAL` is the placeless pack. Fixed for the life. See section 7 |
 | traits | json | onboarding answers, see `Traits` below |
 | avatar | json | layered parts: `{ body, skin, hair, hairColor, outfit, accessory }` |
@@ -268,7 +269,7 @@ Without an API key the server uses the mock provider, which answers every contra
 | `POST /characters/:id/nudges` | body `{ nudgeKey }` | `{ nudge, event }` |
 | `GET /characters/:id/obituary` | deceased only | `{ causeOfDeath, endingSummary, ageAtDeath }` |
 | `POST /characters/:id/legacy` | create descendant draft | `{ character, lifeStory }` |
-| `POST /characters/:id/pause`, `/resume` | pause the clock | `{ character }` |
+| `POST /characters/:id/pause`, `/resume` | tester control: pause the clock. `403 forbidden` unless the dev routes or `DEMO_MODE=true` are on | `{ character }` |
 | `DELETE /characters/:id`, `DELETE /me` | deletion | `204` |
 | `PUT /me/notifications` | prefs and push token | `{ notificationPrefs }` |
 | `POST /dev/characters/:id/time-travel` | outside production, or when `DEMO_MODE=true`; body `{ realMinutes }` | `{ character }` |
@@ -338,3 +339,28 @@ India pack, as shipped:
 - Cast: a mentor and boss, a best friend, a romantic interest, a rival, and a parent who calls on Sundays.
 - Crossroads drawn from Indian working life and family life, for example: a freelance gig paid in cash; a monsoon ride up a ghat road at dawn (high risk); presenting to the client alone; a first date on the night of the office Diwali party; lending a friend the flat deposit; an onsite offer abroad against ageing parents at home; a cousin's "sure thing" investment against a fixed deposit; meeting a family-arranged match against saying who you are already seeing; and later, bypass surgery (high risk) and a mountain pilgrimage in bad weather (high risk).
 
+## 8. Starter professions
+
+Profession data lives in the shared package (`professions.ts`) and is read by the client and the server.
+
+| Field | Type | Notes |
+|---|---|---|
+| key | enum | `student`, `teacher`, `doctor`, `scientist`, `construction`, `designer` |
+| label, vibe | string | shown on the profession card |
+| startAgeYears | int | student 19, designer 22, construction 23, teacher 24, doctor 25, scientist 25 |
+| startingMoney, monthlyPay | int | before the locale's `moneyScale`. India: student ₹8,000; teacher ₹25,000; designer and construction ₹30,000; scientist ₹35,000; doctor ₹45,000 |
+| payLabel | string | `salary`, `allowance` or `fellowship` |
+| gear | enum | what the avatar wears at work: `backpack`, `lanyard`, `coat`, `labcoat`, `hardhat`, `headphones` |
+| promptHook | string | told to the model: the workplace, the shape of the days and the kind of dilemmas |
+
+Contract changes:
+- `POST /characters` takes `profession` (default `designer`). `startAgeYears` is now optional and defaults to the profession's starting age.
+- `POST /dev/demo-preset` takes `profession` (default `designer`). The `fresh` preset starts at the profession's age and balance; `midlife`, `late` and `twilight` keep their ages and balances and use the profession's later job titles.
+- `GET /characters/:id/now` returns `profession`.
+- `GenerateLifeStory` and `GenerateDayPlan` inputs carry an optional `profession: { key, label, promptHook }`. A real model follows the hook. The first bank balance for a starting life always comes from the profession table.
+
+Keyless story packs:
+- A pack may define a **career** per profession: its own workplace and job titles, home, backstory, cast descriptions, days, dilemmas and notable events for the early phase (under 35). After that the pack's shared arc continues with the career's job titles.
+- The India pack tells five careers in full (student, teacher, doctor, scientist, construction), each with three days and four dilemmas, one of them high-risk. The designer is the pack's original arc.
+- The Global pack gives each profession its own workplace and titles and tells the shared days and dilemmas there.
+- A re-roll keeps the profession and workplace and changes the post, the city and the pastime.

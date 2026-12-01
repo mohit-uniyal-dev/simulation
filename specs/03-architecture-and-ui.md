@@ -78,7 +78,7 @@ Inspiration: text-led life sims for the journal, virtual-pet and idle games for 
 ### Design principles for the live screen
 - **The world is the interface.** The scene fills the screen; information floats on it or sits in a thin tray. No stacked cards, no page scroll.
 - **Glanceable in two seconds.** Who, where, when, how they are: readable without touching anything.
-- **Thumb zone.** Everything tappable sits in the lower half; the top is display only, apart from pause.
+- **Thumb zone.** Everything tappable sits in the lower half; the top is display only (the bell is its one control).
 - **One thing at a time.** A crossroads takes over the stage; the diary covers it. They never compete.
 - **Show consequences.** A choice changes the character on screen before it changes a number.
 - **Touch targets** are at least 44 px; text on the scene always sits on a scrim or pill for contrast.
@@ -123,6 +123,20 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 | **Inspired** | bright wide eyes, a small smile | a light bounce, sparkles rising around the head | idea and energy lines; a lightbulb on new thoughts |
 | **Heartbroken** | downturned mouth, a tear, the outfit colours muted | head lowered, slow sway, a small rain cloud overhead | wistful lines; the bubble is grey |
 
+### Starter professions on the client
+- **Profession cards.** Onboarding shows six cards in a two-column grid, each with an icon, the vibe line, the monthly pay and "Starts at N with X". Quick start shows the same six as compact icon buttons with one line of detail for the selected one.
+- **Workplace art.** The generic work scene is replaced by the profession's own: classroom (blackboard, desks), hospital ward (bed, drip stand), research lab (bench with glassware), construction site (scaffold, mixer, cones, open sky). The student studies in the campus library; the designer keeps the studio.
+- **Work gear.** During `work` and `study` blocks only, the avatar wears a small cue: a backpack (student), a lanyard and ID card (teacher), a white coat and stethoscope (doctor), a lab coat with pens (scientist), a yellow hard hat (construction), headphones (designer). It comes off at home.
+
+### No pause for players
+- The HUD has no pause button: the top right holds the bell and the money pill only. A real life runs continuously.
+- `Pause` / `Resume` is a full-width button inside the Dev popover, under the four time skips. While the clock is stopped the pill reads "Dev · paused" and the HUD shows a "Paused" chip.
+- The server gates `/pause` and `/resume` the same way as the time skip (dev routes or `DEMO_MODE=true`) and returns 403 otherwise, so a production build cannot stop a life even by calling the API.
+
+### A crossroads while asleep
+- Nobody stands over a sleeping character. If a decision is waiting while the current activity is `sleep`, the visitor is not drawn. Instead a phone lights up beside the bed, glowing and ringing above the night tint, and the speech bubble reads "<name> is calling" with its tail pointing at the phone.
+- A decision with no presenter (`self`) shows only the bubble, as before.
+
 ### Locale packs on the client
 - Money is formatted with the pack's currency and grouping (`₹1,71,900` for India).
 - Scene labels and props come from the pack for the same `sceneKey`.
@@ -151,7 +165,7 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 4. **Crossroads:** played on the stage, as described above. There is no separate sheet or card below the scene.
 5. **Catch-Up Card:** shown on open when anything was missed, as described above. It replaces the separate "While You Were Away" screen.
 6. **Life Obituary & Highlights:** portrait, cause of death, obituary text, life highlights, stats, share action, then "Start a new life" or "Continue as a descendant".
-7. **Profile / settings:** life story, relationships, pause, notifications, delete.
+7. **Profile / settings:** life story, relationships, notifications, delete. No pause.
 
 ### Client behaviour
 - The client never simulates. It fetches `/now` on open and on foreground, then advances the on-screen clock locally and refetches when the current activity block ends or every 60 seconds.

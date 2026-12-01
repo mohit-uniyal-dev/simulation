@@ -30,9 +30,6 @@ interface TopHudProps {
   moneyBurst?: Burst;
   effect: StatusEffect | null;
   paused: boolean;
-  showPause: boolean;
-  pauseBusy: boolean;
-  onPause: () => void;
   showBell: boolean;
   unread: number;
   onBell: () => void;
@@ -93,19 +90,6 @@ export function TopHud(p: TopHudProps) {
           </Text>
           <FloatingDelta burst={p.moneyBurst} label={(v) => `${v > 0 ? "+" : ""}${formatMoney(v, p.locale)}`} />
         </View>
-        {p.showPause && (
-          <Pressable
-            testID="pause-button"
-            accessibilityRole="button"
-            accessibilityLabel={p.paused ? "Resume the simulation" : "Pause the simulation"}
-            disabled={p.pauseBusy}
-            onPress={p.onPause}
-            hitSlop={6}
-            style={[styles.round, p.pauseBusy && { opacity: 0.5 }]}
-          >
-            <Icon name={p.paused ? "play" : "pause"} size={18} />
-          </Pressable>
-        )}
       </View>
     </View>
   );

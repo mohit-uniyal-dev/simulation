@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { DEFAULT_START_AGE_YEARS, ERROR_CODES } from "../constants";
+import { ERROR_CODES } from "../constants";
+import { DEFAULT_PROFESSION } from "../professions";
 import {
   AvatarSchema,
   NotificationEventSchema,
   NpcRoleSchema,
+  ProfessionSchema,
   RippleSchema,
   StatusEffectSchema,
   CauseOfDeathSchema,
@@ -34,8 +36,10 @@ export const SessionResponseSchema = z.object({ token: z.string(), user: UserSch
 export const CreateCharacterRequestSchema = z.object({
   name: z.string().min(1).max(60),
   gender: z.string().min(1).max(30),
-  startAgeYears: z.number().int().min(18).max(70).default(DEFAULT_START_AGE_YEARS),
+  /** Defaults to the starting age of the chosen profession. */
+  startAgeYears: z.number().int().min(18).max(70).optional(),
   locale: z.string().min(2).max(12).default("IN"),
+  profession: ProfessionSchema.default(DEFAULT_PROFESSION),
   traits: TraitsSchema,
   avatar: AvatarSchema,
 });
@@ -65,6 +69,7 @@ export const NowResponseSchema = z.object({
   pendingDecisions: z.array(DecisionSchema),
   recapAvailable: z.boolean(),
   locale: z.string(),
+  profession: ProfessionSchema,
   /** Active status effects, including a derived "exhausted" when energy is very low. */
   effects: z.array(StatusEffectSchema),
   /** The people in this life, for visitors on the stage. */
@@ -140,6 +145,8 @@ export const DemoPresetRequestSchema = z.object({
   preset: z.enum(DEMO_PRESETS),
   name: z.string().min(1).max(60).optional(),
   locale: z.string().min(2).max(12).default("IN"),
+  /** The "fresh" preset starts at the age and balance of this profession. */
+  profession: ProfessionSchema.default(DEFAULT_PROFESSION),
 });
 
 // GET /health

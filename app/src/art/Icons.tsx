@@ -33,7 +33,14 @@ export type IconName =
   | "spark"
   | "heartbreak"
   | "tired"
-  | "wrench";
+  | "wrench"
+  | "cap"
+  | "board"
+  | "stethoscope"
+  | "flask"
+  | "hardhat"
+  | "pen"
+  | "check";
 
 interface Props {
   name: IconName;
@@ -176,6 +183,46 @@ export function Icon({ name, size = 20, color = "#FFFFFF" }: Props) {
         </>
       )}
       {name === "wrench" && <Path d="M14.500 6.500a4 4 0 0 0 5 5l-9 9a2 2 0 0 1-3-3l9-9a4 4 0 0 1-2-2z" {...f} />}
+      {name === "cap" && (
+        <>
+          <Path d="M12 4 1.500 9.500 12 15l10.500-5.500z" {...f} />
+          <Path d="M6 13.500V17c0 1.700 2.700 3 6 3s6-1.300 6-3v-3.500" {...s} />
+          <Path d="M21.500 10v5.500" {...s} />
+        </>
+      )}
+      {name === "board" && (
+        <>
+          <Rect x="3" y="4" width="18" height="12" rx="1.500" {...s} />
+          <Path d="M7 9h6M7 12h3M9 20l3-4 3 4" {...s} />
+        </>
+      )}
+      {name === "stethoscope" && (
+        <>
+          <Path d="M6 3v6a4 4 0 0 0 8 0V3" {...s} />
+          <Path d="M10 13v3a4 4 0 0 0 8 0v-1.500" {...s} />
+          <Circle cx="18" cy="12" r="2.300" {...s} />
+        </>
+      )}
+      {name === "flask" && (
+        <>
+          <Path d="M9.500 3h5M10 3v6l-5 9.500a1.500 1.500 0 0 0 1.300 2.200h11.400a1.500 1.500 0 0 0 1.300-2.200L14 9V3" {...s} />
+          <Path d="M7.500 16h9l1.700 3.200H5.800z" {...f} />
+        </>
+      )}
+      {name === "hardhat" && (
+        <>
+          <Path d="M4 16a8 8 0 0 1 16 0z" {...f} />
+          <Rect x="2" y="16" width="20" height="3.500" rx="1.700" {...f} />
+          <Path d="M12 5v4" stroke={color} strokeWidth={2.600} strokeLinecap="round" />
+        </>
+      )}
+      {name === "pen" && (
+        <>
+          <Path d="M4 20l1-5L16 4l4 4L9 19z" {...s} />
+          <Path d="M13.500 6.500l4 4" {...s} />
+        </>
+      )}
+      {name === "check" && <Path d="M5 12.500l4.500 4.500L19 7.500" {...s} strokeWidth={2.600} />}
     </Svg>
   );
 }

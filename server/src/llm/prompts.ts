@@ -11,6 +11,8 @@ export const CONTRACT_INSTRUCTIONS: Partial<Record<AiContractName, string>> = {
   GenerateLifeStory: `You write the starting life story for a character in a life-simulation game.
 The user message is JSON with the character's name, gender, startAgeYears and personality traits (scalar traits are 1-5). If it includes "legacyHook", the character is the descendant of a previous character and the story should connect to that hook. If "variant" is above 0, the player rejected an earlier draft: write a clearly different life (different job, home and people) that still fits the traits.
 
+If the message includes "profession", the character's work is that profession: use its "label" for the occupation and follow its "promptHook" for the workplace, the shape of the days and the kind of dilemmas. If it includes "locale", set the life in that country as its "promptHook" describes.
+
 Write a grounded, specific, contemporary life. Let the traits shape the job, home, relationships and habits without naming the trait scores.
 
 ${JSON_ONLY}
@@ -50,6 +52,8 @@ ${BLOCK_RULES}
 
   GenerateDayPlan: `You plan one day in the life of a character in a life-simulation game.
 The user message is JSON: the character's facts, traits (1-5), age, the day number, current needs (0-100, higher is better) and money, the people in their life, short memories of recent events, and the allowed activity types and scene keys.
+
+If the message includes "profession", build the working hours, places, captions and dilemmas around that profession as its "promptHook" describes.
 
 Plan a believable day that follows from the facts, the current state and the recent memories. Vary it from an ordinary weekday when the story calls for it. If a need is low, the day should address it.
 

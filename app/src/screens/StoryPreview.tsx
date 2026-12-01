@@ -43,7 +43,7 @@ export function StoryPreview({ draft, onConfirmed, onBack }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.hero}>
-        <Avatar avatar={character.avatar} size={120} />
+        <Avatar avatar={character.avatar} gender={character.gender} size={120} />
         <Text style={styles.name}>{character.name}</Text>
         <Text style={styles.sub}>
           {character.startAgeYears} · {facts.occupation} · {facts.city}

@@ -5,6 +5,7 @@ import {
   SIM_MINUTES_PER_DAY,
   ageYearsAt,
   localeContext,
+  professionContext,
   packFor,
   simDayOf,
   simMinutesAt,
@@ -287,6 +288,7 @@ export class SimService {
         "GenerateDayPlan",
         {
           locale: localeContext(character.locale),
+          profession: professionContext(character.profession),
           name: character.name,
           facts: story.facts,
           traits: character.traits,
@@ -412,6 +414,7 @@ export class SimService {
       pendingDecisions,
       recapAvailable: recap !== null,
       locale: character.locale,
+      profession: character.profession,
       effects: living ? activeEffects(state.effects, state.needs.energy, simMinutes) : [],
       people: npcs.map((n) => ({ id: n.id, name: n.name, role: n.role, affinity: n.affinity })),
       latestEntry,

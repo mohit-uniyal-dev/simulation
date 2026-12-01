@@ -224,11 +224,13 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
   // The crossroads closest to running out is the one standing on the stage.
   const pending = now.pendingDecisions.filter((d) => d.expiresAtSimMinutes > simMinutes).sort((a, b) => a.expiresAtSimMinutes - b.expiresAtSimMinutes);
   const front = pending[0];
+  const asleep = activity?.type === "sleep";
   const person = front?.presenter.kind === "npc" ? now.people.find((p) => p.id === front.presenter.npcId) : undefined;
   const visitor: Visitor | null =
     front && !activeDecision
       ? {
-          kind: front.presenter.kind === "npc" && !person ? "self" : front.presenter.kind,
+          // Nobody stands over a sleeper: whoever it is rings instead.
+          kind: front.presenter.kind === "npc" && !person ? "self" : asleep && front.presenter.kind !== "self" ? "phone" : front.presenter.kind,
           name: person?.name ?? null,
           role: person?.role ?? null,
           line: front.line ?? front.prompt,
@@ -262,9 +264,11 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
         <Stage
           sceneKey={activity?.sceneKey ?? null}
           locale={locale}
+          profession={now.profession}
           activityType={activity?.type ?? null}
           minuteOfDay={minuteOfDay(simMinutes)}
           avatar={character.avatar}
+          gender={character.gender}
           needs={now.needs}
           thoughts={activity?.thoughts}
           caption={caption}
@@ -283,15 +287,12 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           moneyBurst={burst("money")}
           effect={effect}
           paused={paused}
-          showPause
-          pauseBusy={toggling}
-          onPause={togglePause}
           showBell={demoMode || now.notifications.length > 0}
           unread={now.notifications.length}
           onBell={() => setBellOpen((o) => !o)}
         />
         {ripple && !activeDecision && <RipplePill key={ripple.id} ripple={ripple.ripple} locale={locale} onDone={clearRipple} />}
-        {timeSkip && <DevPill characterId={id} onJumped={() => refresh(true)} onDemoPreset={onDemoPreset} />}
+        {timeSkip && <DevPill characterId={id} onJumped={() => refresh(true)} onDemoPreset={onDemoPreset} paused={paused} pauseBusy={toggling} onTogglePause={togglePause} />}
         {bellOpen && <NotificationList items={now.notifications} onPick={pickNotification} onClose={() => setBellOpen(false)} />}
       </View>
 

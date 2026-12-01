@@ -67,7 +67,14 @@ describe("locale packs", () => {
     world = await makeWorld();
     const india = await world!.post("/dev/demo-preset", { preset: "midlife" });
     expect(india.body.character.locale).toBe("IN");
-    expect(india.body.character.name).toBe(packFor("IN").onboarding.nameSuggestions[0]);
+    // Each stage is a different person: the mid-life preset is the second suggested name, and a man.
+    expect(india.body.character.name).toBe(packFor("IN").onboarding.nameSuggestions[1]);
+    expect(india.body.character.gender).toBe("Male");
+    expect(india.body.character.avatar.hair).toBe("short");
+    const fresh = await world!.post("/dev/demo-preset", { preset: "fresh" });
+    expect(fresh.body.character.name).toBe(packFor("IN").onboarding.nameSuggestions[0]);
+    expect(fresh.body.character.gender).toBe("Female");
+    expect(fresh.body.character.avatar.hair).toBe("long");
     const global = await world!.post("/dev/demo-preset", { preset: "midlife", locale: "GLOBAL" });
     expect(global.body.character.locale).toBe("GLOBAL");
     expect(global.body.lifeStory.facts.city).toBe("Harbour City");

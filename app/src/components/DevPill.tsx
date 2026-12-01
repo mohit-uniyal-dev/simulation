@@ -9,6 +9,10 @@ interface Props {
   onJumped: () => void;
   /** When set, the popover offers the ready-made lives. */
   onDemoPreset?: () => void;
+  /** Real lives never pause; testers can stop the clock from here. */
+  paused: boolean;
+  pauseBusy: boolean;
+  onTogglePause: () => void;
 }
 
 /** Real minutes to skip. One real minute is one game hour. */
@@ -23,7 +27,7 @@ const JUMPS = [
  * Tester controls, kept out of the way: a small pill on the stage that opens a popover
  * for skipping game time and switching to a ready-made life.
  */
-export function DevPill({ characterId, onJumped, onDemoPreset }: Props) {
+export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy, onTogglePause }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -61,6 +65,17 @@ export function DevPill({ characterId, onJumped, onDemoPreset }: Props) {
               </Pressable>
             ))}
           </View>
+          <Pressable
+            testID="pause-button"
+            accessibilityRole="button"
+            accessibilityLabel={paused ? "Resume the simulation" : "Pause the simulation"}
+            disabled={pauseBusy || busy}
+            onPress={onTogglePause}
+            style={({ pressed }) => [styles.button, styles.wide, (pressed || pauseBusy) && { opacity: 0.55 }]}
+          >
+            <Icon name={paused ? "play" : "pause"} size={14} />
+            <Text style={styles.buttonText}>{paused ? "Resume" : "Pause"}</Text>
+          </Pressable>
           {onDemoPreset && (
             <Pressable
               testID="demo-open"
@@ -68,7 +83,7 @@ export function DevPill({ characterId, onJumped, onDemoPreset }: Props) {
               accessibilityLabel="Open ready-made lives"
               disabled={busy}
               onPress={onDemoPreset}
-              style={({ pressed }) => [styles.button, styles.lives, pressed && { opacity: 0.55 }]}
+              style={({ pressed }) => [styles.button, styles.wide, styles.lives, pressed && { opacity: 0.55 }]}
             >
               <Text style={[styles.buttonText, { color: colors.ink }]}>Ready-made lives</Text>
             </Pressable>
@@ -85,7 +100,7 @@ export function DevPill({ characterId, onJumped, onDemoPreset }: Props) {
         style={[styles.pill, open && { backgroundColor: colors.marigold }]}
       >
         <Icon name={open ? "close" : "wrench"} size={13} color={open ? colors.ink : "#FFFFFF"} />
-        <Text style={[styles.pillText, open && { color: colors.ink }]}>Dev</Text>
+        <Text style={[styles.pillText, open && { color: colors.ink }]}>{paused ? "Dev · paused" : "Dev"}</Text>
       </Pressable>
     </View>
   );
@@ -100,5 +115,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   button: { width: 91, minHeight: 40, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
   buttonText: { fontSize: 14, fontFamily: fonts.bodyMedium, color: "#FFFFFF" },
-  lives: { width: "100%", backgroundColor: colors.marigold },
+  wide: { width: "100%", flexDirection: "row", gap: 7 },
+  lives: { backgroundColor: colors.marigold },
 });

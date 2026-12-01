@@ -1,3 +1,4 @@
+import { INDIA_CAREERS } from "./india-careers";
 import type { StoryPack, Track } from "./types";
 import { first } from "./types";
 
@@ -49,6 +50,7 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const INDIA_PACK: StoryPack = {
   code: "IN",
   tracks: TRACKS,
+  careers: INDIA_CAREERS,
   cities: ["Bengaluru", "Pune", "Mumbai"],
 
   npcs: {

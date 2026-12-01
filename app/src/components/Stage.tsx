@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import type { Avatar as AvatarData, Needs, StatusEffectKind } from "@sim/shared";
+import { presentationForName, professionInfo, type Avatar as AvatarData, type Needs, type StatusEffectKind } from "@sim/shared";
 import { NATIVE, scatter, useCycle, usePulse } from "../anim";
 import { Icon } from "../art/Icons";
 import { SceneProp } from "../art/SceneProps";
@@ -34,9 +34,12 @@ export interface Visitor {
 interface Props {
   sceneKey: string | null;
   locale: string;
+  /** Starter profession: picks the workplace art and what the avatar wears at work. */
+  profession: string;
   activityType: string | null;
   minuteOfDay: number;
   avatar: AvatarData;
+  gender: string;
   needs: Needs;
   /** Lines written for this moment of the story. */
   thoughts?: string[];
@@ -129,7 +132,7 @@ function DecisionBubble({ visitor, top, tailLeft }: { visitor: Visitor; top: num
   useEffect(() => {
     Animated.spring(pop, { toValue: 1, friction: 6, tension: 90, useNativeDriver: NATIVE }).start();
   }, [pop]);
-  const who = visitor.kind === "phone" ? "A phone call" : visitor.kind === "letter" ? "A letter" : visitor.kind === "self" ? "A thought that will not go away" : (visitor.name ?? "Someone");
+  const who = visitor.kind === "phone" ? (visitor.name ? `${visitor.name} is calling` : "A phone call") : visitor.kind === "letter" ? "A letter" : visitor.kind === "self" ? "A thought that will not go away" : (visitor.name ?? "Someone");
   return (
     <Animated.View
       testID="decision-card"
@@ -176,8 +179,10 @@ function DecisionBubble({ visitor, top, tailLeft }: { visitor: Visitor; top: num
  * The living world: a room or a street under the right sky, the character going about
  * their day, and whoever has turned up with a decision.
  */
-export function Stage({ sceneKey, locale, activityType, minuteOfDay, avatar, needs, thoughts, caption, paused, effect, visitor, topInset }: Props) {
-  const scene = sceneFor(sceneKey, locale);
+export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, paused, effect, visitor, topInset }: Props) {
+  const scene = sceneFor(sceneKey, locale, profession);
+  // Work clothes and kit are only on while working or studying.
+  const gear = activityType === "work" || activityType === "study" ? professionInfo(profession).gear : null;
   const pose = poseFor(activityType);
   const animated = !paused;
   const moving = pose === "walking" || pose === "exercising";
@@ -230,7 +235,8 @@ export function Stage({ sceneKey, locale, activityType, minuteOfDay, avatar, nee
 
   // A visitor walks in from the right.
   const enter = useRef(new Animated.Value(0)).current;
-  const hasGuest = visitor !== null && visitor.kind !== "self";
+  const bedside = visitor !== null && visitor.kind !== "self" && sleeping;
+  const hasGuest = visitor !== null && visitor.kind !== "self" && !bedside;
   useEffect(() => {
     if (!hasGuest) {
       enter.setValue(0);
@@ -238,7 +244,8 @@ export function Stage({ sceneKey, locale, activityType, minuteOfDay, avatar, nee
     }
     Animated.spring(enter, { toValue: 1, friction: 8, tension: 50, useNativeDriver: NATIVE }).start();
   }, [enter, hasGuest]);
-  const ring = usePulse(260, animated && visitor?.kind === "phone");
+  const ring = usePulse(260, animated && (visitor?.kind === "phone" || bedside));
+  const glow = usePulse(900, animated && bedside);
 
   const bed = scene.bed !== undefined ? scene.props[scene.bed] : undefined;
   const windowW = W * 0.24;
@@ -272,8 +279,9 @@ export function Stage({ sceneKey, locale, activityType, minuteOfDay, avatar, nee
       >
         {!sleeping && <View pointerEvents="none" style={[styles.shadow, { width: avatarSize * 0.44, left: avatarSize * 0.08 }]} />}
         <Pressable testID="avatar-tap" accessibilityRole="button" accessibilityLabel="Say hello" onPress={onTap} hitSlop={10}>
-          <Avatar avatar={avatar} pose={pose} size={sleeping ? avatarSize * 0.62 : avatarSize} animated={animated} effect={effect} />
+          <Avatar avatar={avatar} gender={gender} pose={pose} size={sleeping ? avatarSize * 0.62 : avatarSize} animated={animated} effect={effect} gear={gear} />
         </Pressable>
+        {gear && !sleeping && <View testID={`work-gear-${gear}`} pointerEvents="none" />}
         {sleeping && <Particles kind="zzz" width={40} height={46} animated={animated} style={{ right: -34, top: -30 }} />}
         {pose === "eating" && <Particles kind="steam" width={26} height={44} animated={animated} style={{ right: -30, bottom: avatarSize * 0.3 }} />}
         {effect === "inspired" && !sleeping && <Particles kind="sparkles" width={avatarSize * 0.7} height={avatarSize * 0.5} animated={animated} style={{ left: -6, top: -10 }} />}
@@ -293,7 +301,7 @@ export function Stage({ sceneKey, locale, activityType, minuteOfDay, avatar, nee
             <>
               <View style={[styles.shadow, { width: guestSize * 0.44, left: guestSize * 0.08 }]} />
               <View style={{ transform: [{ scaleX: -1 }] }}>
-                <Avatar avatar={avatarForPerson(visitor.name ?? "Someone", visitor.role ?? "other")} pose="standing" size={guestSize} animated={animated} />
+                <Avatar avatar={avatarForPerson(visitor.name ?? "Someone", visitor.role ?? "other")} gender={presentationForName(visitor.name ?? "")} pose="standing" size={guestSize} animated={animated} />
               </View>
             </>
           ) : (
@@ -380,6 +388,35 @@ export function Stage({ sceneKey, locale, activityType, minuteOfDay, avatar, nee
         <LampGlow left={(scene.lamp.x / 100) * W} bottom={standAt(scene.lamp.depth) + scene.lamp.height * avatarSize * 0.5} strength={lampStrength} animated={animated} />
       )}
 
+      {/* Asleep: the decision arrives as a phone lighting up beside the bed, above the dark so it glows. */}
+      {bedside && (
+        <View
+          testID="bedside-alert"
+          pointerEvents="none"
+          style={{ position: "absolute", left: Math.min(W - 70, sleeperLeft + avatarSize * 0.72), bottom: sleeperBottom + avatarSize * 0.42 }}
+        >
+          {[120, 92, 66, 44].map((d, i) => (
+            <Animated.View
+              key={d}
+              style={{
+                position: "absolute",
+                left: 22 - d / 2,
+                top: 28 - d / 2,
+                width: d,
+                height: d,
+                borderRadius: d / 2,
+                backgroundColor: "#8DE3E6",
+                opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.05 + i * 0.02, 0.14 + i * 0.03] }),
+                transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.12] }) }],
+              }}
+            />
+          ))}
+          <Animated.View style={{ transform: [{ rotate: ring.interpolate({ inputRange: [0, 1], outputRange: ["-9deg", "9deg"] }) }] }}>
+            <SceneProp name="phone" size={56} />
+          </Animated.View>
+        </View>
+      )}
+
       {/* Legibility: a soft shade under the HUD and behind the caption. */}
       <View pointerEvents="none" style={styles.topShade}>
         <Gradient id="top" from="rgba(21,18,43,0.42)" to="rgba(21,18,43,0)" width={W} height={110} />
@@ -389,7 +426,7 @@ export function Stage({ sceneKey, locale, activityType, minuteOfDay, avatar, nee
       </View>
 
       {visitor ? (
-        <DecisionBubble key={visitor.line} visitor={visitor} top={bubbleTop} tailLeft={visitor.kind === "self" ? W * AVATAR_X - 30 : W * 0.72 - 30} />
+        <DecisionBubble key={visitor.line} visitor={visitor} top={bubbleTop} tailLeft={bedside ? Math.min(W - 70, sleeperLeft + avatarSize * 0.72) + 14 : visitor.kind === "self" ? W * AVATAR_X - 30 : W * 0.72 - 30} />
       ) : null}
       {(!visitor || reaction !== null) && (
         <ThoughtBubble

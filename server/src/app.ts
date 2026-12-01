@@ -18,7 +18,12 @@ import {
   PushTokenRequestSchema,
   ReadNotificationsRequestSchema,
   ReadNotificationsResponseSchema,
+  genderForName,
   localeContext,
+  presentationForName,
+  professionContext,
+  professionInfo,
+  type Profession,
   packFor,
   RecapResponseSchema,
   RerollResponseSchema,
@@ -56,7 +61,7 @@ export interface AppDeps {
 }
 
 /** Ready-made characters for the demo. Each starts at a different stage of the same life, in the chosen country. */
-function demoPreset(preset: DemoPreset, locale: string): { name: string; startAgeYears: number; traits: Traits; avatar: Avatar } {
+function demoPreset(preset: DemoPreset, locale: string, profession: Profession): { name: string; gender: string; startAgeYears: number; traits: Traits; avatar: Avatar } {
   const pack = packFor(locale);
   const traits: Traits = {
     temperament: 3,
@@ -68,22 +73,28 @@ function demoPreset(preset: DemoPreset, locale: string): { name: string; startAg
     interests: [pack.onboarding.interests[6]!, pack.onboarding.interests[8]!],
     background: pack.onboarding.backgrounds[0]!,
   };
+  // Each stage is a different person, so the four lives differ in name, gender and look.
+  const names = pack.onboarding.nameSuggestions;
+  const name = names[["fresh", "midlife", "late", "twilight"].indexOf(preset) % names.length]!;
+  const look = presentationForName(name);
+  const older = preset === "late" || preset === "twilight";
   const avatar = (hairColor: string, outfit: string, accessory: string | null): Avatar => ({
-    body: "average",
+    body: look === "male" ? "broad" : "average",
     skin: "tan",
-    hair: "bob",
+    hair: look === "male" ? "short" : look === "female" ? (older ? "bun" : "long") : "wavy",
     hairColor,
-    outfit,
+    outfit: look === "female" && pack.code === "IN" && outfit !== "smart" ? "kurta" : outfit,
     accessory,
+    facialHair: look === "male" ? (older ? "moustache" : preset === "midlife" ? "stubble" : null) : null,
   });
   const young = pack.code === "IN" ? "black" : "auburn";
   const stage = {
-    fresh: { startAgeYears: 22, avatar: avatar(young, "casual", null) },
+    fresh: { startAgeYears: professionInfo(profession).startAgeYears, avatar: avatar(young, "casual", null) },
     midlife: { startAgeYears: 40, avatar: avatar(young, "smart", "glasses") },
     late: { startAgeYears: 60, avatar: avatar("grey", "cozy", "glasses") },
     twilight: { startAgeYears: 70, avatar: avatar("grey", "cozy", "scarf") },
   }[preset];
-  return { name: pack.onboarding.nameSuggestions[0]!, traits, ...stage };
+  return { name, gender: genderForName(name), traits, ...stage };
 }
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -190,6 +201,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       }
     }
 
+    const startAgeYears = body.startAgeYears ?? professionInfo(body.profession).startAgeYears;
     let story;
     try {
       story = await gateway.call(
@@ -197,9 +209,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         {
           name: body.name,
           gender: body.gender,
-          startAgeYears: body.startAgeYears,
+          startAgeYears,
           traits: body.traits,
           locale: localeContext(body.locale),
+          profession: professionContext(body.profession),
         },
         { userId: user.id },
       );
@@ -211,7 +224,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       throw err;
     }
 
-    const created = await repo.insertDraft(db, { userId: user.id, ...body }, story, now());
+    const created = await repo.insertDraft(db, { userId: user.id, ...body, startAgeYears }, story, now());
     return reply.status(201).send(CharacterDraftResponseSchema.parse(created));
   });
 
@@ -239,6 +252,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           traits: character.traits,
           variant: character.rerollsUsed + 1,
           locale: localeContext(character.locale),
+          profession: professionContext(character.profession),
         },
         { userId: character.userId, characterId: character.id },
       );
@@ -323,12 +337,19 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { ok: true };
   });
 
+  // Real lives run continuously. Pausing is a tester control, available with the dev routes or in demo mode.
+  const testerOnly = () => {
+    if (!timeTravel) throw new HttpError(403, "forbidden", "A life cannot be paused");
+  };
+
   app.post<IdParams>("/characters/:id/pause", async (req) => {
+    testerOnly();
     const character = await ownedCharacter(req.params.id);
     return CharacterResponseSchema.parse({ character: await service.pause(character.id) });
   });
 
   app.post<IdParams>("/characters/:id/resume", async (req) => {
+    testerOnly();
     const character = await ownedCharacter(req.params.id);
     return CharacterResponseSchema.parse({ character: await service.resume(character.id) });
   });
@@ -337,15 +358,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     // Replaces this device's current life with a ready-made one at the chosen stage.
     app.post("/dev/demo-preset", async (req, reply) => {
       const body = DemoPresetRequestSchema.parse(req.body);
-      const preset = demoPreset(body.preset, body.locale);
+      const preset = demoPreset(body.preset, body.locale, body.profession);
       const user = await currentUser();
       const name = body.name ?? preset.name;
+      const gender = preset.gender;
 
       let story;
       try {
         story = await gateway.call(
           "GenerateLifeStory",
-          { name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits, locale: localeContext(body.locale) },
+          { name, gender, startAgeYears: preset.startAgeYears, traits: preset.traits, locale: localeContext(body.locale), profession: professionContext(body.profession) },
           { userId: user.id },
         );
       } catch (err) {
@@ -356,7 +378,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         throw err;
       }
 
-      const input = { userId: user.id, name, gender: "Female", startAgeYears: preset.startAgeYears, locale: body.locale, traits: preset.traits, avatar: preset.avatar };
+      const input = { userId: user.id, name, gender, startAgeYears: preset.startAgeYears, locale: body.locale, profession: body.profession, traits: preset.traits, avatar: preset.avatar };
       const previous = user.activeCharacterId;
       // One statement when there is nothing to replace; otherwise delete and insert together.
       const created = previous

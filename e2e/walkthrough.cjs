@@ -2,7 +2,8 @@
 //
 //   onboarding (India) -> living stage -> bell -> crossroads -> ripple -> diary
 //   -> a decision left to expire -> catch-up card -> week away -> recap
-//   -> high-risk decision -> obituary -> new life (Global) -> demo preset (India, age 60)
+//   -> high-risk decision -> obituary -> new life (Global student) -> demo preset (India, age 60)
+//   -> demo preset (India doctor): hospital ward, work gear, bedside phone alert while asleep
 //
 // The browser is a 390x844 phone.
 //
@@ -164,9 +165,14 @@ async function walkthrough(page, step) {
     await sleep(400);
   };
 
-  const createCharacter = async (name, locale, interest) => {
+  const createCharacter = async (name, locale, interest, profession, gender) => {
     await wait(T("name-input"), 120000);
     if (locale) await page.click(T(`locale-${locale}`));
+    if (profession) await page.click(T(`profession-${profession}`));
+    if (gender) {
+      await page.click(T(`gender-${gender}`));
+      if (gender === "male") await page.click(T("facial-hair-beard"));
+    }
     await page.type(T("name-input"), name);
     await clickText("Family");
     await clickText(interest);
@@ -197,11 +203,20 @@ async function walkthrough(page, step) {
   const indiaDefault = await page.$eval(T("locale-IN"), (el) => el.getAttribute("aria-selected"));
   const indiaHtml = await page.$eval(T("locale-IN"), (el) => el.outerHTML.slice(0, 160));
   step("onboarding defaults to India", indiaDefault === "true" && (await count(T("quick-locale-IN"))) === 1, indiaHtml);
+  const designerDefault = await page.$eval(T("profession-designer"), (el) => el.getAttribute("aria-selected"));
+  step(
+    "six profession cards, on Onboarding and on Quick start, with Designer selected",
+    (await count('[data-testid^="profession-"]')) === 6 && (await count('[data-testid^="quick-profession-"]')) === 7 && designerDefault === "true",
+    (await text(T("profession-student"))).slice(0, 90),
+  );
   await shot("01-onboarding.png");
+  await page.$eval(T("profession-student"), (el) => el.scrollIntoView({ block: "start" }));
+  await shot("01b-professions.png");
   await createCharacter("Ananya", null, "Cricket");
   await shot("02-story-preview.png");
   await startLife();
   step("onboarding to live view", true, await text(T("clock")));
+  step("a woman is drawn with the female sprite", (await count(`${T("avatar-tap")} ${T("avatar-female")}`)) === 1);
   const money = await text(T("money"));
   step("money is shown in rupees", money.startsWith("₹"), money);
 
@@ -212,6 +227,21 @@ async function walkthrough(page, step) {
   }, T("scene-card"));
   step("the world stage takes 75% or more of the screen", layout.share >= 0.75 && !layout.scrolls, `${Math.round(layout.share * 100)}%`);
   step("five need rings and the diary handle sit under it", (await count('[data-testid^="need-ring-"]')) === 5 && (await count(T("diary-handle"))) === 1);
+
+  // Real lives do not pause: the control is a tester one, inside the Dev popover
+  await dev(false);
+  const hudPause = await count(T("pause-button"));
+  await dev(true);
+  await page.click(T("pause-button"));
+  await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes("paused"), { timeout: 15000 }, T("dev-pill"));
+  const frozen = await text(T("clock"));
+  await sleep(2300);
+  const stayed = frozen === (await text(T("clock")));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, "03a-dev-pause.png") });
+  await page.click(T("pause-button"));
+  await page.waitForFunction((sel) => !document.querySelector(sel)?.textContent.includes("paused"), { timeout: 15000 }, T("dev-pill"));
+  step("no pause in the HUD; Pause and Resume live in the Dev popover and stop the clock", hudPause === 0 && stayed, frozen);
+  await dev(false);
 
   // Living scene: thought bubble and tap reaction
   await wait(T("thought-bubble"), 15000);
@@ -236,6 +266,8 @@ async function walkthrough(page, step) {
   await dev(false);
   step("a crossroads appears on the stage", (await count(T("decide-button"))) === 1, `after ${first.hours} game hours`);
   await shot("04-visitor.png");
+  const guestLook = await page.$eval(T("visitor"), (el) => el.querySelector('[data-testid^="avatar-"]')?.getAttribute("data-testid") ?? "none");
+  step("the visitor is drawn to match who they are", guestLook === "avatar-male", `${(await text(T("decision-card"))).slice(0, 15)}: ${guestLook}`);
   step("the bell shows an unread alert", (await count(T("bell-badge"))) === 1, await text(T("bell-badge")));
   await page.click(T("bell"));
   await wait(T("bell-item-crossroads_open"));
@@ -333,15 +365,17 @@ async function walkthrough(page, step) {
 
   // 9. A new life, this time in the Global setting
   await page.click(T("new-life-button"));
-  await createCharacter("Noor", "GLOBAL", "Climbing");
+  await createCharacter("Leo", "GLOBAL", "Climbing", "student", "male");
+  await shot("14b-male-preview.png");
   await startLife();
   const clock = await text(T("clock"));
-  step("a new character starts a fresh life", (await text(T("age"))) === "22" && clock.startsWith("Day 1 ·"), clock);
-  step("the Global setting uses dollars", (await text(T("money"))).startsWith("$"), await text(T("money")));
+  step("a new character starts a fresh life", clock.startsWith("Day 1 ·"), clock);
+  step("a man is drawn with the male sprite", (await count(`${T("avatar-tap")} ${T("avatar-male")}`)) === 1);
+  step("a student starts at 19 on a small allowance, in dollars for Global", (await text(T("age"))) === "19" && (await text(T("money"))) === "$320", `age ${await text(T("age"))}, ${await text(T("money"))}`);
   await shot("15-global-life.png");
   await page.reload({ waitUntil: "networkidle2" });
   await wait(T("scene-card"));
-  step("reload resumes the new life", (await page.$eval("body", (b) => b.textContent)).includes("Noor"));
+  step("reload resumes the new life", (await page.$eval("body", (b) => b.textContent)).includes("Leo"));
 
   // 10. Demo preset: jump straight to a later stage of a ready-made life in India
   await dev(true);
@@ -352,6 +386,7 @@ async function walkthrough(page, step) {
   await page.click(T("demo-preset-late"));
   await gone(T("demo-presets"));
   await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "60", { timeout: 30000 }, T("age"));
+  step("the ready-made 60-year-old is a different person from the 22-year-old", (await page.$eval("body", (b) => b.textContent)).includes("Meera") && (await count(`${T("avatar-tap")} ${T("avatar-female")}`)) === 1);
   step("demo preset starts a ready-made life at 60", (await text(T("money"))).startsWith("₹"), `age ${await text(T("age"))}, ${await text(T("money"))}`);
   await jump(1);
   await jump(24);
@@ -363,6 +398,45 @@ async function walkthrough(page, step) {
   const lateJournal = await page.$eval(T("timeline"), (el) => el.textContent);
   step("the India late-life story plays", /Kiran|Tanvi|Raghav|lake|chai|coffee|breakfast/i.test(lateJournal), lateJournal.slice(0, 70));
   await shot("18-late-diary.png");
+  await page.click(T("diary-close"));
+  await gone(T("diary-drawer"));
+
+  // 11. A profession from Quick start: an India doctor
+  await dev(true);
+  await page.click(T("demo-open"));
+  await wait(T("demo-presets"));
+  await page.click(T("quick-profession-doctor"));
+  await sleep(400);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, "19-quick-professions.png") });
+  await page.click(T("demo-preset-fresh"));
+  await gone(T("demo-presets"));
+  await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "25", { timeout: 30000 }, T("age"));
+  step("the doctor's life starts at 25 with a doctor's balance", (await text(T("money"))) === "₹45,000", `age ${await text(T("age"))}, ${await text(T("money"))}`);
+
+  const scene = () => page.$eval(T("scene-card"), (el) => el.getAttribute("aria-label"));
+  let ward = false;
+  for (let i = 0; i < 16 && !ward; i++) {
+    ward = (await scene()) === "Scene: Hospital ward";
+    if (!ward) await jump(1);
+  }
+  await dismissCatchUp();
+  step("work happens on the hospital ward, in a white coat", ward && (await count(T("work-gear-coat"))) === 1, `${await scene()}: ${await text(T("caption"))}`);
+  await shot("20-doctor-ward.png");
+
+  // 12. A crossroads that arrives while they are asleep rings the phone by the bed
+  let bedside = false;
+  for (let i = 0; i < 40 && !bedside; i++) {
+    await dismissCatchUp();
+    bedside = (await count(T("bedside-alert"))) === 1;
+    if (!bedside) await jump(1);
+  }
+  await dev(false);
+  step(
+    "asleep with a decision waiting: a ringing phone by the bed, and nobody standing over it",
+    bedside && (await count(T("visitor"))) === 0 && (await count(T("decide-button"))) === 1,
+    bedside ? (await text(T("decision-card"))).slice(0, 60) : "no decision was pending during sleep",
+  );
+  await shot("21-bedside-alert.png");
 }
 
 (async () => {

@@ -241,6 +241,66 @@ const SCENES: Record<string, SceneDef> = {
     ambient: { kind: "dust" },
   },
 
+  // ----- Workplaces by starter profession (chosen by PROFESSION_SCENES below) -----
+  work_classroom: {
+    label: "Classroom",
+    wall: ["#F1E7CF", "#E6D8B6"],
+    floor: ["#B58E63", "#9E7850"],
+    outdoors: false,
+    props: [
+      { name: "blackboard", x: 66, size: 58, depth: 96 },
+      { name: "schoolDesk", x: 14, size: 26, depth: 34 },
+      { name: "schoolDesk", x: 88, size: 26, depth: 16 },
+    ],
+    wallProps: [{ name: "wallClock", x: 20, y: 34, size: 10 }],
+    window: { x: 22, y: 15 },
+    lamp: { x: 50, depth: 100, height: 2.4 },
+    ambient: { kind: "dust" },
+  },
+  work_hospital: {
+    label: "Hospital ward",
+    wall: ["#E2F1EE", "#CFE6E1"],
+    floor: ["#9DBFC0", "#86AAAC"],
+    outdoors: false,
+    props: [
+      { name: "hospitalBed", x: 68, size: 54, depth: 52 },
+      { name: "ivStand", x: 93, size: 26, depth: 62 },
+      { name: "cabinet", x: 10, size: 22, depth: 82 },
+    ],
+    wallProps: [{ name: "wallClock", x: 80, y: 18, size: 10 }],
+    window: { x: 26, y: 16 },
+    lamp: { x: 50, depth: 100, height: 2.4 },
+  },
+  work_lab: {
+    label: "Research lab",
+    wall: ["#E1E8F4", "#CDD8EA"],
+    floor: ["#8C99B4", "#7786A2"],
+    outdoors: false,
+    props: [
+      { name: "labBench", x: 68, size: 54, depth: 46 },
+      { name: "cabinet", x: 10, size: 22, depth: 82 },
+      { name: "bookshelf", x: 93, size: 22, depth: 90 },
+    ],
+    wallProps: [{ name: "wallClock", x: 62, y: 19, size: 10 }],
+    window: { x: 26, y: 16 },
+    lamp: { x: 68, depth: 46, height: 1 },
+    ambient: { kind: "bubbles" },
+  },
+  work_site: {
+    label: "Construction site",
+    wall: ["#BFE0F2", "#BFE0F2"],
+    floor: ["#B7A082", "#9F886B"],
+    outdoors: true,
+    skyline: true,
+    props: [
+      { name: "scaffold", x: 70, size: 64, depth: 92 },
+      { name: "mixer", x: 13, size: 30, depth: 55 },
+      { name: "cone", x: 90, size: 14, depth: 12 },
+      { name: "cone", x: 58, size: 12, depth: 4 },
+    ],
+    ambient: { kind: "dust" },
+  },
+
   // ----- India variants (chosen by the locale pack's scene dressing) -----
   india_street: {
     label: "On the way",
@@ -345,10 +405,20 @@ const SCENES: Record<string, SceneDef> = {
 
 const FALLBACK: SceneDef = { label: "Somewhere", wall: ["#DDD8CF", "#CFC9BE"], floor: ["#A7A093", "#918A7D"], outdoors: false, props: [] };
 
-/** The scene to draw for a key, dressed for the character's country. */
-export function sceneFor(key: string | null | undefined, locale?: string | null): SceneDef {
+/** Where each starter profession works: the art and label that replace a generic scene key. */
+const PROFESSION_SCENES: Record<string, Record<string, { label?: string; variant?: string }>> = {
+  student: { library_study: { label: "Campus library" } },
+  teacher: { office_desk_work: { label: "Classroom", variant: "work_classroom" } },
+  doctor: { office_desk_work: { label: "Hospital ward", variant: "work_hospital" } },
+  scientist: { office_desk_work: { label: "Research lab", variant: "work_lab" } },
+  construction: { office_desk_work: { label: "Construction site", variant: "work_site" } },
+  designer: { office_desk_work: { label: "Design studio" } },
+};
+
+/** The scene to draw for a key, dressed for the character's work and country. */
+export function sceneFor(key: string | null | undefined, locale?: string | null, profession?: string | null): SceneDef {
   if (!key) return FALLBACK;
-  const dressing = packFor(locale).sceneDressing[key];
+  const dressing = (profession && PROFESSION_SCENES[profession]?.[key]) || packFor(locale).sceneDressing[key];
   const scene = (dressing?.variant && SCENES[dressing.variant]) || SCENES[key] || FALLBACK;
   return dressing?.label ? { ...scene, label: dressing.label } : scene;
 }

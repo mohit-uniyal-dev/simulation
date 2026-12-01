@@ -30,6 +30,17 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - The locale is fixed for a life. A new life can pick a different one.
 - New characters and the demo's Quick start lives default to India. Quick start has a toggle so a tester can pick India or Global.
 
+### A life runs continuously
+- A real life cannot be paused. The clock runs whether or not the player is watching, which is the point of the game: decisions expire, days pass, the character gets on with it, and the Catch-Up Card tells the player what they missed.
+- Pause and resume exist only as tester controls. They appear inside the Dev popover (development builds and demo servers) next to the time skips, and the server refuses them everywhere else.
+
+### Starter profession
+- Every life starts with a **profession**, chosen in onboarding from six cards: **Student, Teacher, Doctor, Scientist, Site engineer (construction), Designer**. The default is Designer. Each card shows an icon, what the days are like, the monthly pay and the starting age and balance.
+- The profession shapes the start of the life: the starting age and bank balance (a student starts at 19 on a small allowance; the others at 22-25 with a first salary behind them), the workplace, the daily routine, what the character thinks about, and the dilemmas that come up.
+- It is a starting point, not a cage. As the character ages the story moves on to the shared mid-life and late-life arcs, keeping the profession's own job titles.
+- Quick start has the same choice as six compact buttons. The "22" life starts at the profession's own age; the later-life presets keep their ages.
+- A re-roll keeps the profession and writes a different post in it.
+
 ### Status effects
 - Big moments leave a visible mark for a while. After a major decision the character may carry one status effect for 1–2 game days: **bandaged** (hurt), **exhausted**, **inspired**, or **heartbroken**.
 - An effect changes how the character looks, moves and thinks, so the player can see the consequence of a choice at a glance without opening the diary.
@@ -62,7 +73,7 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 3. **Return after absence:** the Catch-Up Card shows what was missed: decisions the character made alone and their impact, major events, and after a long absence a "While You Were Away" summary of 3–5 highlights.
 4. **Crossroads:** the person involved walks into the scene and speaks; the player taps them, picks one of 2–3 choice cards before the countdown runs out, and watches the outcome happen: the character reacts, a ripple pill summarises what changed (needs, money, relationships, any status effect), and the moment is written to the diary. A push notification announces important decisions when the app is closed.
 5. **End of life:** obituary and highlights screen, then start new or legacy descendant.
-6. **Account:** pause the simulation, delete character, delete account, notification settings.
+6. **Account:** delete character, delete account, notification settings. There is no pause: see "A life runs continuously".
 
 ## Engagement and retention
 

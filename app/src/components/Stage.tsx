@@ -48,6 +48,8 @@ interface Props {
   effect: StatusEffectKind | null;
   /** Money is tight: the character thinks about it. */
   lowCash: boolean;
+  /** The first hour of a new life: the first thought is a greeting. */
+  firstMorning?: boolean;
   visitor: Visitor | null;
   /** Space kept clear at the top for the HUD. */
   topInset: number;
@@ -181,7 +183,7 @@ function DecisionBubble({ visitor, top, tailLeft }: { visitor: Visitor; top: num
  * The living world: a room or a street under the right sky, the character going about
  * their day, and whoever has turned up with a decision.
  */
-export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, paused, effect, lowCash, visitor, topInset }: Props) {
+export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, paused, effect, lowCash, firstMorning, visitor, topInset }: Props) {
   const scene = sceneFor(sceneKey, locale, profession);
   // Work clothes and kit are only on while working or studying.
   const gear = activityType === "work" || activityType === "study" ? professionInfo(profession).gear : null;
@@ -233,7 +235,8 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
       { scale: hop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
     ],
   };
-  const line = reaction ?? thoughtFor(activityType, needs, turn, thoughts, effect, lowCash ? packFor(locale).currency.unit : null);
+  const welcome = firstMorning && turn === 0 ? "First morning of the rest of it. Right. Let's see what today brings." : null;
+  const line = reaction ?? welcome ?? thoughtFor(activityType, needs, turn, thoughts, effect, lowCash ? packFor(locale).currency.unit : null);
 
   // A visitor walks in from the right.
   const enter = useRef(new Animated.Value(0)).current;

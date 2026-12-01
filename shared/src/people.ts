@@ -13,7 +13,7 @@ export function presentationOf(gender: string | null | undefined): Presentation 
 
 /** First names used by the story packs and name suggestions. Names written without a gender in the story are left out. */
 const FEMALE = ["ananya", "kavya", "meera", "tanvi", "priya", "maa", "amma", "mummy", "maya", "noor", "ana", "elena", "asha", "diya", "isha", "sara", "nina", "lila"];
-const MALE = ["aarav", "rohan", "kabir", "vikram", "raghav", "daniel", "victor", "leo", "appa", "papa", "arjun", "dev", "omar", "tom", "marco"];
+const MALE = ["aarav", "rohan", "kabir", "vikram", "raghav", "daniel", "victor", "leo", "appa", "papa", "arjun", "dev", "omar", "tom", "marco", "nikhil", "ben", "noah"];
 
 /** The look for someone known only by name. People the story never genders (Kiran, Sam) get the third look. */
 export function presentationForName(name: string): Presentation {

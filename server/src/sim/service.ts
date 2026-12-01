@@ -5,6 +5,12 @@ import {
   SIM_MINUTES_PER_DAY,
   ageYearsAt,
   GAME_DAYS_PER_MONTH,
+  NUDGE_BELOW,
+  NUDGE_COOLDOWN_MINUTES,
+  NEED_KEYS,
+  nudgeFor,
+  nudgePrice,
+  type NeedKey,
   localeContext,
   professionContext,
   packFor,
@@ -31,6 +37,7 @@ import type { Db } from "../db";
 import { DECISION_POOL, fallbackConsequence, templateNarrative } from "../engine/content";
 import { activityAt, advance, blockAt, type EngineEvent, type EngineState, type ScheduledEffect } from "../engine/engine";
 import { activeEffects, effectFor } from "../engine/effects";
+import { loanDecision } from "../engine/loan";
 import { pick, seededRng } from "../engine/rng";
 import { HttpError } from "../errors";
 import { GenerationFailedError, type LlmGateway } from "../llm/gateway";
@@ -41,7 +48,6 @@ import type { AdvanceWrites, EventRow, NewNotification } from "../repo-batch";
 import * as sim from "../repo-sim";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const NEED_KEYS = ["energy", "hunger", "mood", "health", "social"] as const;
 
 /** Runs `fn`, returning null when the LLM is unavailable so the caller can use its fallback. */
 async function orFallback<T>(fn: () => Promise<T>): Promise<T | null> {
@@ -273,7 +279,7 @@ export class SimService {
         ? batch.upsertPendingRecap(this.db, randomUUID(), characterId, fromDay, targetDay - 1, before, after, this.now())
         : null,
     ]);
-    return { character, story, state: { ...writes.state, characterId } };
+    return { character, story, state: { ...writes.state, characterId, debtDays: writes.state.debtDays ?? 0 } };
   }
 
   /** Builds today's plan: from the LLM when available and under the cap, otherwise from the routine. */
@@ -283,8 +289,14 @@ export class SimService {
     const [npcs, weeks, recent] = await Promise.all([
       sim.getNpcs(this.db, id),
       sim.getRecentMemories(this.db, id, "week", 2),
-      sim.getNotableEvents(this.db, id, Math.max(0, simDay - 3), simDay, 2, 6),
+      // A week of what mattered: the last three days go to the model as memory, and the
+      // choices from all seven keep the same dilemma from coming round again.
+      sim.getNotableEvents(this.db, id, Math.max(0, simDay - 7), simDay, 2, 24),
     ]);
+    const lastDays = recent.filter((e) => e.simDay >= simDay - 3).slice(-6);
+    const recentChoices = recent
+      .filter((e) => e.kind === "decision_result")
+      .map((e) => e.title.replace(/^(Chose|Decided alone): /, ""));
 
     const generated = await orFallback(() =>
       this.gateway.call(
@@ -302,7 +314,8 @@ export class SimService {
           memory: {
             chapter: story.chapter,
             weeks,
-            days: recent.map((e) => `Day ${e.simDay}: ${e.title}`),
+            days: lastDays.map((e) => `Day ${e.simDay}: ${e.title}`),
+            recentChoices,
           },
           allowedActivityTypes: [...ACTIVITY_TYPES],
           allowedSceneKeys: [...SCENE_KEYS],
@@ -323,6 +336,13 @@ export class SimService {
       ],
     };
 
+    // One major crossroads a day. Two days running with nothing in the bank, and it is the call from home.
+    const family = npcs.find((n) => n.role === "family" && n.alive !== false) ?? null;
+    const inDebt = (state.debtDays ?? 0) >= 2 && (state.debtDays ?? 0) % 3 === 2;
+    const todaysDecisions = inDebt
+      ? [loanDecision(character.name, state.money, character.locale, family ? { id: family.id, name: family.name } : null, nowMinutes - dayStart)]
+      : plan.decisions.slice(0, 1);
+
     const knownNpcs = new Set(npcs.map((n) => n.id));
     const blocks = plan.blocks.map((b) => ({
       ...b,
@@ -333,7 +353,7 @@ export class SimService {
       source: generated ? ("llm" as const) : ("template" as const),
       blocks,
       // Anything scheduled for earlier today is moved to now, so the player still sees it.
-      decisions: plan.decisions.map((d) => {
+      decisions: todaysDecisions.map((d) => {
         const createdAt = Math.max(dayStart + d.atMin, nowMinutes);
         // A presenter the story does not know becomes "nobody in particular".
         const presenter: Presenter =
@@ -577,6 +597,64 @@ export class SimService {
   }
 
   // ---------- Writes ----------
+
+  /** A need nudge: one small thing done right now for a need that is running low. */
+  async nudge(characterId: string, need: NeedKey, ownerId: string) {
+    return this.withLock(characterId, async () => {
+      const { character, state } = await this.syncUnlocked(characterId, ownerId);
+      if (character.status !== "active") throw new HttpError(400, "bad_request", "Only a running life can be nudged");
+      if (state.currentActivity?.type === "sleep") throw new HttpError(400, "bad_request", `${character.name} is asleep`);
+      if (state.needs[need] >= NUDGE_BELOW) throw new HttpError(400, "bad_request", "That need is fine for now");
+
+      const simNow = this.simNow(character);
+      const paid = nudgeFor(need, Number.MAX_SAFE_INTEGER, character.locale);
+      const free = nudgeFor(need, -1, character.locale);
+      const last = await batch.lastNudgeAt(this.db, characterId, [paid.key, free.key]);
+      if (last !== null && simNow < last + NUDGE_COOLDOWN_MINUTES) {
+        throw new HttpError(400, "bad_request", "Just did that. Give it a little while.");
+      }
+
+      const option = nudgeFor(need, state.money, character.locale);
+      const price = nudgePrice(option, character.locale);
+      const needs = { ...state.needs };
+      const statDeltas: StatDeltas = {};
+      for (const key of NEED_KEYS) {
+        const gain = option.gains[key];
+        if (!gain) continue;
+        const next = Math.min(100, Math.max(0, needs[key] + gain));
+        statDeltas[key] = Math.round((next - needs[key]) * 10) / 10;
+        needs[key] = next;
+      }
+      if (price) statDeltas.money = -price;
+      const money = state.money - price;
+
+      const event: EventRow = {
+        id: randomUUID(),
+        applied: true,
+        simMinutes: simNow,
+        activityType: null,
+        sceneKey: null,
+        location: null,
+        withNpcIds: [],
+        title: option.diary,
+        narrative: null,
+        statDeltas,
+        importance: 1,
+        kind: "nudge_result",
+        decisionId: null,
+      };
+      const nudgeId = randomUUID();
+      await batch.persistNudge(this.db, characterId, { needs, money, event, nudgeId, text: option.key });
+      return {
+        nudge: { id: nudgeId, characterId, text: option.label, createdAtSimMinutes: simNow, outcome: "followed" as const, eventId: event.id },
+        event: { ...event, characterId, simDay: simDayOf(simNow) },
+        needs,
+        money,
+        statDeltas,
+        readyAtSimMinutes: simNow + NUDGE_COOLDOWN_MINUTES,
+      };
+    });
+  }
 
   async choose(decisionId: string, optionId: string, userId: string) {
     const found = await sim.getDecision(this.db, decisionId);

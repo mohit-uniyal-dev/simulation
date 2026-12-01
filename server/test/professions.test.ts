@@ -141,19 +141,22 @@ describe("starter professions", () => {
     expect(now.currentActivity).not.toBeNull();
 
     // Each profession's ready-made life is a different person.
-    // (Four here plus the doctor above: the test gateway allows six life stories a day.)
+    // (Three here, the doctor above, a man and a late life below: the test gateway allows six life stories a day.)
     const people = new Map<string, string>([[doctor.character.name, doctor.character.gender]]);
-    for (const profession of ["designer", "teacher", "student", "construction"]) {
+    for (const profession of ["designer", "teacher", "student"]) {
       const res = await world.post("/dev/demo-preset", { preset: "fresh", profession });
       if (!res.body.character) throw new Error(profession + ": " + JSON.stringify(res.body));
       const made = res.body.character;
       people.set(made.name, made.gender);
     }
-    expect([...people.keys()].sort()).toEqual(["Aarav", "Ananya", "Kavya", "Meera", "Rohan"]);
-    expect(doctor.character.name).toBe("Aarav");
-    expect(doctor.character.gender).toBe("Male");
-    expect(people.get("Meera")).toBe("Female");
-    expect(new Set(people.values()).size).toBeGreaterThan(1);
+    expect(people.size).toBe(4);
+    expect([...people.values()].every((g) => g === "Female")).toBe(true);
+    // The same profession as a man is someone else again.
+    const man = (await world.post("/dev/demo-preset", { preset: "fresh", profession: "doctor", gender: "male" })).body.character;
+    expect(man.gender).toBe("Male");
+    expect(man.name).not.toBe(doctor.character.name);
+    expect(man.avatar.hair).toBe("short");
+    expect((await world.post("/dev/demo-preset", { preset: "fresh", gender: "robot" })).status).toBe(400);
 
     const late = (await world.post("/dev/demo-preset", { preset: "late", profession: "teacher" })).body;
     expect(late.character.startAgeYears).toBe(60);

@@ -111,21 +111,23 @@ describe("character lifecycle", () => {
     const res = await app.inject({ method: "POST", url: `/characters/${id}/confirm` });
     expect(res.statusCode).toBe(200);
     expect(res.json().character.status).toBe("active");
-    expect(res.json().character.simStartedAt).toBe(clock.toISOString());
+    // The clock is set so the life opens at 07:30 on its first morning, not at midnight.
+    expect(res.json().character.simStartedAt).toBe(new Date(clock.getTime() - 450_000).toISOString());
   });
 
   it("advances 60 game minutes after one real minute", async () => {
     advance(60_000);
     const now = NowResponseSchema.parse((await app.inject(`/characters/${id}/now`)).json());
-    expect(now.simMinutes).toBe(60);
+    expect(now.simMinutes).toBe(450 + 60);
     expect(now.simDay).toBe(0);
     expect(now.ageYears).toBe(22);
     expect(now.status).toBe("active");
-    expect(now.currentActivity?.type).toBe("sleep");
+    // 08:30 on the first morning: up and about, not asleep.
+    expect(now.currentActivity?.type).not.toBe("sleep");
   });
 
   it("rolls over the game day after 24 real minutes and changes activity", async () => {
-    advance(23 * 60_000 + 9 * 60_000); // total 33 real minutes: day 1, 09:00
+    advance(24.5 * 60_000); // day 1, 09:00 (the life began at 07:30)
     const now = NowResponseSchema.parse((await app.inject(`/characters/${id}/now`)).json());
     expect(now.simMinutes).toBe(33 * 60);
     expect(now.simDay).toBe(1);

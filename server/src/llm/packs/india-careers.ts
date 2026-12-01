@@ -259,6 +259,120 @@ const student: Career = {
         },
       },
     },
+    {
+      prompt: (n) => `The group project is due on Monday and the group is, in practice, ${n}. Vikram's section is one heading and a borrowed diagram. He would like his name on the title slide all the same, and has a way of asking that sounds like a favour to ${n}.`,
+      presenter: RIVAL,
+      line: () => "Just put my name on the slide, yaar. I'll explain my part in the viva.",
+      expiresAfterMin: 420,
+      options: [
+        { id: "a", label: "Do Vikram's share yourself", risk: "low", hint: "A finished project and a lost weekend" },
+        { id: "b", label: "Tell Raghav sir who did what", risk: "medium", hint: "Fair, and awkward for a semester" },
+        { id: "c", label: "Give Vikram one night to deliver", risk: "low", hint: "A deadline of your own, and a spare plan" },
+      ],
+      defaultOptionId: "c",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} wrote Vikram's section between Saturday midnight and Sunday's first tea, and it was the best part of the report. He presented it on Monday as though he had met it before. The group got an A minus, and ${n} got a headache.`,
+          statDeltas: { energy: -16, mood: -4 },
+          people: { [RIVAL]: 4, [MENTOR]: 3 },
+          effect: { kind: "exhausted", days: 1 },
+        },
+        b: {
+          good: {
+            narrative: (n) => `${n} handed in a contribution sheet with the report, plainly filled. Raghav sir read it twice, asked Vikram three questions he could not answer, and marked the group separately. Nobody spoke on the way out. It felt, all the same, like fresh air.`,
+            statDeltas: { mood: 9, social: -5 },
+            people: { [RIVAL]: -12, [MENTOR]: 8 },
+          },
+          bad: {
+            narrative: (n) => `${n} said it in the corridor, and Raghav sir said that group work was also a subject. Everyone got the same B. Vikram has since told the wing that ${n} runs to the staff room, and the wing has half believed him.`,
+            statDeltas: { mood: -8, social: -8 },
+            people: { [RIVAL]: -10, [MENTOR]: -2 },
+          },
+          badChance: 0.4,
+        },
+        c: {
+          narrative: (n) => `${n} gave Vikram until Sunday night and quietly wrote a thin version of his section in case. At eleven he sent four pages, two of them usable. ${n} stitched the lot together by one and went to bed annoyed, but in bed.`,
+          statDeltas: { energy: -8, mood: 2 },
+          people: { [RIVAL]: 2 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `Diwali falls nine days before the end-semester papers. Maa has already made the chakli and is asking about trains. The hostel will be empty and silent, which is either the best place in the country to study or the loneliest.`,
+      presenter: PARENT,
+      line: () => "Diwali without you is just lights. The train is at nine. Shall I book?",
+      expiresAfterMin: 480,
+      options: [
+        { id: "a", label: "Take the night train home", risk: "low", hint: "Four days of being fed, and very little revision" },
+        { id: "b", label: "Stay back in the empty hostel", risk: "low", hint: "The whole syllabus, and nobody to say good night to" },
+        { id: "c", label: "Go home for one day only", risk: "medium", hint: "Two nights on a train for one evening of lamps" },
+      ],
+      defaultOptionId: "a",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} went home with three textbooks and opened one of them, once. Maa lit the lamps at dusk and asked nothing about marks for four whole days. ${n} came back two kilos heavier with a steel dabba of chakli that the wing finished in an hour.`,
+          statDeltas: { money: -900, mood: 16, social: 8, health: 4 },
+          people: { [PARENT]: 10 },
+        },
+        b: {
+          narrative: (n) => `${n} stayed. The corridor lights were on a timer and the mess served one dish. On Diwali night the watchman shared a box of sweets and they watched the city's fireworks from the terrace, and ${n} rang Maa and said it was nice, which was nearly true.`,
+          statDeltas: { mood: -8, social: -8, energy: 4 },
+          people: { [PARENT]: -6, [MENTOR]: 3 },
+        },
+        c: {
+          good: {
+            narrative: (n) => `${n} reached home at noon, lit the lamps, ate twice, and was on the night train again with a parcel on each knee. Somewhere after midnight a whole unit of thermodynamics went in, by the light of the door end of the coach.`,
+            statDeltas: { money: -1100, mood: 10, energy: -12 },
+            people: { [PARENT]: 7 },
+          },
+          bad: {
+            narrative: (n) => `The return train ran seven hours late and ${n} spent Diwali night on a platform bench with a textbook and a samosa. Maa was happy for the half day. The first lecture back was attended by ${n}'s body only.`,
+            statDeltas: { money: -1100, mood: -4, energy: -20 },
+            people: { [PARENT]: 5 },
+            effect: { kind: "exhausted", days: 1 },
+          },
+          badChance: 0.4,
+        },
+      },
+    },
+    {
+      prompt: (n) => `A small firm in the industrial estate has shortlisted ${n} for a summer internship, a real one with a stipend. The interview is tomorrow at eleven. So is the lab viva, which Raghav sir has never once been known to reschedule.`,
+      presenter: "phone",
+      line: () => "HR here. Your interview is at eleven tomorrow. We cannot move the slot.",
+      expiresAfterMin: 360,
+      options: [
+        { id: "a", label: "Skip the viva for the interview", risk: "medium", hint: "A summer's stipend against ten internal marks" },
+        { id: "b", label: "Ask Raghav sir to move your viva", risk: "low", hint: "He may say no, and he will remember" },
+        { id: "c", label: "Turn the interview down", risk: "low", hint: "The marks are safe, the summer is open" },
+      ],
+      defaultOptionId: "b",
+      outcomes: {
+        a: {
+          good: {
+            narrative: (n) => `${n} went in a borrowed shirt and talked for forty minutes about a mini-project nobody at college had asked about. They offered it on the spot. The viva was marked absent, and for once the sums came out in ${n}'s favour.`,
+            statDeltas: { mood: 16, money: 2500 },
+            people: { [MENTOR]: -6 },
+            effect: { kind: "inspired", days: 1 },
+          },
+          bad: {
+            narrative: (n) => `The interview lasted nine minutes and ended with 'we will let you know', which they did not. The viva was marked absent. ${n} came back on the two o'clock bus with the borrowed shirt still tucked in.`,
+            statDeltas: { mood: -14, energy: -6 },
+            people: { [MENTOR]: -8 },
+          },
+          badChance: 0.5,
+        },
+        b: {
+          narrative: (n) => `${n} knocked at the staff room and asked. Raghav sir looked at the letter for a long moment, wrote '8.30, sharp' on its corner and went back to his tea. ${n} did the viva at half past eight and the interview at eleven, and ate nothing until four.`,
+          statDeltas: { mood: 8, energy: -10, hunger: -8 },
+          people: { [MENTOR]: 5 },
+        },
+        c: {
+          narrative: (n) => `${n} rang back and declined, politely, twice, because the first time did not come out. The viva went well. Vikram, it turned out, had been shortlisted too, and had gone.`,
+          statDeltas: { mood: -6, energy: 3 },
+          people: { [MENTOR]: 3, [RIVAL]: -3 },
+        },
+      },
+    },
   ],
 };
 
@@ -502,6 +616,120 @@ const teacher: Career = {
           narrative: (n) => `${n} sent the bus away and faced forty-three betrayed faces. Raghav sir rang the transport company himself. The trip went the following Friday with the regular driver, and was, the children agreed, 'all right'.`,
           statDeltas: { mood: 3, social: -3 },
           people: { [FRIEND]: 6, [MENTOR]: 5 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `The Class 9 trip to the planetarium is six hundred rupees a head, and one name on ${n}'s list has a blank beside it. Meenal, who asks the best questions in 9B, has told the others she 'doesn't like buses'. Kiran at the canteen has noticed other things.`,
+      presenter: LOVE,
+      line: () => "Meenal has stopped buying even the two-rupee biscuit. The trip fee, I think.",
+      expiresAfterMin: 420,
+      options: [
+        { id: "a", label: "Pay Meenal's trip fee yourself", risk: "low", hint: "Six hundred rupees, and she must never know" },
+        { id: "b", label: "Raise it from the staff room quietly", risk: "low", hint: "Fifty rupees a head, and a few raised eyebrows" },
+        { id: "c", label: "Ask the office to waive it", risk: "medium", hint: "Proper, and it goes on a list with her name on it" },
+      ],
+      defaultOptionId: "b",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} paid at the office window and had the receipt made out to 'school fund'. Meenal was told a seat had fallen free. She spent the whole star show with her mouth open and asked the guide a question he had to look up.`,
+          statDeltas: { money: -600, mood: 12 },
+          people: { [LOVE]: 6 },
+        },
+        b: {
+          narrative: (n) => `${n} passed an envelope round the staff room with no name on it. Tanvi put in a hundred and glared at everyone else until they did the same. There was enough left over for Meenal's lunch, and for an ice cream nobody had planned.`,
+          statDeltas: { mood: 10, social: 8 },
+          people: { [FRIEND]: 5, [LOVE]: 5 },
+        },
+        c: {
+          good: {
+            narrative: (n) => `The office waived it without a murmur and, for once, without a form. Meenal went. Raghav sir said afterwards that there was a welfare fund for exactly this and that ${n} might have asked him sooner.`,
+            statDeltas: { mood: 6 },
+            people: { [MENTOR]: 4 },
+          },
+          bad: {
+            narrative: (n) => `The office waived it, and put up the list of 'fee concession students' on the notice board as it always does. Meenal went on the trip and sat at the back of the bus. She has not put her hand up in class since.`,
+            statDeltas: { mood: -12 },
+            people: { [LOVE]: -4 },
+          },
+          badChance: 0.45,
+        },
+      },
+    },
+    {
+      prompt: (n, t) => `The inspectors come on Monday. ${n}'s lesson records have three honest gaps from the week of the fever, and Raghav sir has been told by the principal that the ${t.workplace}'s registers will be complete. He has brought ${n} a pen of the right colour.`,
+      presenter: MENTOR,
+      line: () => "Inspection is Monday. The registers must look complete. You understand me.",
+      expiresAfterMin: 480,
+      options: [
+        { id: "a", label: "Fill in the missing lesson records", risk: "medium", hint: "Three neat lies in blue ink" },
+        { id: "b", label: "Hand in the registers with the gaps", risk: "medium", hint: "True, and visible from across the room" },
+        { id: "c", label: "Stay late and teach the missed lessons", risk: "low", hint: "Three extra periods before Monday" },
+      ],
+      defaultOptionId: "c",
+      outcomes: {
+        a: {
+          good: {
+            narrative: (n) => `${n} filled the three boxes on Friday evening. The inspector turned the page without reading it and asked about the water cooler. Nothing happened, and ${n} has thought about that nothing rather more than expected.`,
+            statDeltas: { mood: -6 },
+            people: { [MENTOR]: 4 },
+          },
+          bad: {
+            narrative: (n) => `The inspector asked 9B what they had learnt on the fourteenth. Forty-three children said, in one voice, that Miss had been absent. Raghav sir took the blame in the principal's office and has been very formal with ${n} ever since.`,
+            statDeltas: { mood: -14, social: -4 },
+            people: { [MENTOR]: -10 },
+          },
+          badChance: 0.35,
+        },
+        b: {
+          narrative: (n) => `${n} left the gaps and wrote 'on medical leave' beside them with the dates. The inspector circled it, nodded, and wrote nothing down. The principal was displeased for a week. Raghav sir said only, 'Well. That is one way.'`,
+          statDeltas: { mood: 5 },
+          people: { [MENTOR]: 2 },
+        },
+        c: {
+          narrative: (n) => `${n} kept 9B back for three zero periods and taught the missed lessons to forty-three yawning faces, with glucose biscuits as a bribe. The records were filled in truthfully on Saturday. ${n}'s voice was gone by Sunday.`,
+          statDeltas: { energy: -14, mood: 6, money: -200 },
+          people: { [MENTOR]: 6 },
+          effect: { kind: "exhausted", days: 1 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `Annual Day is five weeks off and the play has no director, the last one having gone on maternity leave with the script. Tanvi has volunteered ${n} in the staff meeting, in ${n}'s absence, with great warmth.`,
+      presenter: FRIEND,
+      line: () => "Annual Day play needs a director. I said you'd love it. You'll love it.",
+      expiresAfterMin: 420,
+      options: [
+        { id: "a", label: "Direct the Annual Day play", risk: "medium", hint: "Sixty children, one stage, five weeks of evenings" },
+        { id: "b", label: "Help Tanvi with the costumes only", risk: "low", hint: "Safety pins and gold paper, and home by six" },
+        { id: "c", label: "Say no to Annual Day", risk: "low", hint: "The marking gets done. The corridor goes quiet when you pass" },
+      ],
+      defaultOptionId: "b",
+      outcomes: {
+        a: {
+          good: {
+            narrative: (n) => `The king forgot his lines and the tree fell over, and it was the best play the school has put on in ten years. Arjun, who never speaks, played the drum. Parents stood. ${n} watched from the wings with a prompt copy and wet eyes.`,
+            statDeltas: { mood: 18, energy: -16, social: 12 },
+            people: { [FRIEND]: 10, [MENTOR]: 5 },
+            effect: { kind: "inspired", days: 2 },
+          },
+          bad: {
+            narrative: (n) => `The sound system failed in the second scene and the chief guest left before the third. ${n} had not marked a notebook in five weeks and spent the following fortnight catching up at the kitchen table until midnight.`,
+            statDeltas: { mood: -8, energy: -20, social: 6 },
+            people: { [FRIEND]: 6 },
+            effect: { kind: "exhausted", days: 2 },
+          },
+          badChance: 0.35,
+        },
+        b: {
+          narrative: (n) => `${n} made eleven crowns out of gold paper and one very convincing elephant's trunk. Tanvi directed, loudly, with a whistle. On the night ${n} stood at the side with a box of safety pins and was needed nine times.`,
+          statDeltas: { mood: 8, energy: -6, social: 8 },
+          people: { [FRIEND]: 6 },
+        },
+        c: {
+          narrative: (n) => `${n} said no, clearly, and was not asked twice. The unit tests were marked on time for the first time all year. On Annual Day ${n} sat in the fourth row and clapped, and went home while the others were still pulling down the curtains.`,
+          statDeltas: { mood: -4, energy: 6, social: -8 },
+          people: { [FRIEND]: -6 },
         },
       },
     },
@@ -770,6 +998,106 @@ const doctor: Career = {
         },
       },
     },
+    {
+      prompt: (n) => `Bed nine is a farmer with a chest infection, three days into a seven-day course. His sons have a harvest standing and a tempo waiting outside, and want him home tonight. He is better. He is not well. It is eleven, and ${n} is the only doctor on the floor.`,
+      presenter: "self",
+      line: () => "If I let him go tonight, who answers when he comes back worse?",
+      expiresAfterMin: 360,
+      options: [
+        { id: "a", label: "Sit with the family for an hour", risk: "low", hint: "Explain it all again, slowly, in their words" },
+        { id: "b", label: "Have them sign and let him go", risk: "low", hint: "Against advice, on paper, with tablets" },
+        { id: "c", label: "Call Dr Iyer down at midnight", risk: "medium", hint: "A consultant's word, and a consultant woken" },
+      ],
+      defaultOptionId: "a",
+      outcomes: {
+        a: {
+          good: {
+            narrative: (n) => `${n} drew a pair of lungs on the back of a case sheet and shaded in the bad part. The elder son looked at it for a long time. They sent the tempo home with the younger one and stayed, and on the fifth day the old man walked to the gate himself.`,
+            statDeltas: { mood: 12, energy: -8 },
+            people: { [MENTOR]: 4 },
+          },
+          bad: {
+            narrative: (n) => `${n} explained for an hour and they listened with great courtesy and took him at dawn anyway. The ward sister said it was the harvest talking, not the sons. ${n} wrote the note carefully and kept looking at bed nine for the rest of the shift.`,
+            statDeltas: { mood: -8, energy: -10 },
+          },
+          badChance: 0.4,
+        },
+        b: {
+          narrative: (n) => `${n} had the form signed with a thumbprint and counted out seven days of tablets into the old man's own hand, twice. He came to the OPD a fortnight later with a bag of groundnuts and no fever. It does not always end that way, and ${n} knows it.`,
+          statDeltas: { mood: -3, energy: 2 },
+        },
+        c: {
+          narrative: (n) => `Dr Iyer came down in a cardigan and said four sentences in Kannada. The family stayed. On the stairs he told ${n}, not unkindly, that the telephone was for dying men and that next time ${n} would find the four sentences without him.`,
+          statDeltas: { mood: -4 },
+          people: { [MENTOR]: -4 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `A boy from ${n}'s old school has got ${n}'s number from somebody's cousin. He has missed a fortnight at a new job and needs a certificate saying it was typhoid. It was not typhoid. He is very friendly about it and mentions his mother twice.`,
+      presenter: "phone",
+      line: () => "Just two lines on a letterhead, doctor sahib. Who will it hurt?",
+      expiresAfterMin: 420,
+      options: [
+        { id: "a", label: "Write the certificate", risk: "medium", hint: "Two lines, a signature, a registration number" },
+        { id: "b", label: "Offer to examine him properly first", risk: "low", hint: "He can have whatever is true" },
+        { id: "c", label: "Refuse the certificate outright", risk: "low", hint: "Short call, long memory" },
+      ],
+      defaultOptionId: "b",
+      outcomes: {
+        a: {
+          good: {
+            narrative: (n) => `${n} wrote it on a prescription pad and felt slightly sick doing so. He kept the job. A box of soan papdi arrived at the residents' quarters and ${n} left it in the duty room for the nurses, unopened.`,
+            statDeltas: { mood: -8, social: 3 },
+          },
+          bad: {
+            narrative: (n) => `His employer rang the hospital to check. The medical superintendent's office rang ${n}. It ended with a written apology and a warning in the file, and with ${n} blocking a number that had never been saved in the first place.`,
+            statDeltas: { mood: -16, energy: -6 },
+            people: { [MENTOR]: -10 },
+          },
+          badChance: 0.4,
+        },
+        b: {
+          narrative: (n) => `${n} told him to come to the OPD on Thursday with his reports. He did not come on Thursday. He did tell three old classmates that ${n} had 'become a big person', which ${n} decided to take as a compliment.`,
+          statDeltas: { mood: 4, social: -3 },
+        },
+        c: {
+          narrative: (n) => `${n} said no in one sentence and wished his mother well. He hung up before the second half. It took four minutes, and ${n} went back to the ward lighter than expected.`,
+          statDeltas: { mood: 6, social: -4 },
+          people: { [MENTOR]: 2 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `A drug company is flying forty doctors to Goa for a 'continuing education weekend'. Vikram has two invitations and one of them has ${n}'s name pencilled on it. The only obligation is a dinner talk about an antibiotic the ward already uses too much of.`,
+      presenter: RIVAL,
+      line: () => "Goa, three nights, all paid. You only have to sit through one dinner talk.",
+      expiresAfterMin: 480,
+      options: [
+        { id: "a", label: "Go to the Goa conference", risk: "medium", hint: "A beach, a buffet, and a rep who will call afterwards" },
+        { id: "b", label: "Go, and pay your own way", risk: "low", hint: "The sea, and nine thousand rupees for a clear head" },
+        { id: "c", label: "Stay and take the extra duties", risk: "low", hint: "Two more nights on the ward while half the unit swims" },
+      ],
+      defaultOptionId: "c",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} slept nine hours a night for three nights and saw the sea for the first time in four years. The talk was forty slides. Since then a rep called Sunil has turned up outside the OPD every Tuesday with a pen and a smile, and knows ${n}'s name.`,
+          statDeltas: { mood: 12, energy: 16, health: 4 },
+          people: { [RIVAL]: 6, [MENTOR]: -5 },
+        },
+        b: {
+          narrative: (n) => `${n} booked a sleeper bus and a room with a ceiling fan two lanes from the beach, and skipped the dinner talk for fish curry at a shack. Vikram thought it was the stupidest thing he had ever heard. ${n} came back brown, broke and owing nobody.`,
+          statDeltas: { money: -9000, mood: 14, energy: 12 },
+          people: { [RIVAL]: 2 },
+        },
+        c: {
+          narrative: (n) => `${n} stayed and covered two extra nights on a ward with half its doctors missing. A boy with dengue turned the corner on the second. Dr Iyer, who had also not gone, shared his flask of coffee at four in the morning and did not say why.`,
+          statDeltas: { energy: -16, mood: 4, money: 1500 },
+          people: { [MENTOR]: 7 },
+          effect: { kind: "exhausted", days: 1 },
+        },
+      },
+    },
   ],
 };
 
@@ -1021,6 +1349,119 @@ const scientist: Career = {
           narrative: (n) => `${n} froze the lot, wrote 'time-point lost: hood unsafe' in the notebook, and cycled home in a temper. Dr Iyer read the entry on Monday, twice, and had the engineer in before lunch.`,
           statDeltas: { mood: -6, energy: 4 },
           people: { [MENTOR]: 5 },
+        },
+      },
+    },
+    {
+      prompt: (n, t) => `A reporter from a city paper has read the institute's press note about the ${t.workplace}'s work and has rung ${n} directly. She is pleasant, quick and on a deadline, and the word she keeps offering back is 'cure'. What the data shows is a slower death in a dish.`,
+      presenter: "phone",
+      line: () => "Can I write that your lab has found a cure? Readers like a cure.",
+      expiresAfterMin: 360,
+      options: [
+        { id: "a", label: "Give her the cautious version", risk: "low", hint: "Three careful sentences she will probably cut" },
+        { id: "b", label: "Let the big headline run", risk: "medium", hint: "Front page of the city section, and not quite true" },
+        { id: "c", label: "Send her to Dr Iyer instead", risk: "low", hint: "His lab, his quote, his name in the paper" },
+      ],
+      defaultOptionId: "a",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} said 'early', 'in cells' and 'years away' and spelled each one. The piece ran on page seven at four paragraphs, accurate to the last comma. Maa cut it out anyway and has shown it to the entire lane.`,
+          statDeltas: { mood: 8 },
+          people: { [PARENT]: 6, [MENTOR]: 3 },
+        },
+        b: {
+          good: {
+            narrative: (n) => `The headline said 'breakthrough' and the phone did not stop for two days. The director was pleased, which is rare, and the institute's page gained a photograph of ${n} in goggles. ${n} has not yet reread the article all the way through.`,
+            statDeltas: { mood: 6, social: 10 },
+            people: { [MENTOR]: -3, [RIVAL]: -5 },
+          },
+          bad: {
+            narrative: (n) => `By Monday there were eleven emails from families asking where to bring a patient. ${n} answered every one of them by hand, with the word 'sorry' in each. Dr Iyer put the cutting on the lab notice board without comment, which was comment enough.`,
+            statDeltas: { mood: -16, energy: -8 },
+            people: { [MENTOR]: -9 },
+            effect: { kind: "heartbroken", days: 1 },
+          },
+          badChance: 0.5,
+        },
+        c: {
+          narrative: (n) => `${n} gave her the extension for Dr Iyer's office. He spoke to her for six minutes and was quoted for one line, which contained the word 'premature'. He told ${n} later that it had been the right call, and that next time ${n} should take it.`,
+          statDeltas: { mood: 2 },
+          people: { [MENTOR]: 5 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `${n} booked the confocal microscope for the whole week a month ago, properly, in the register. Tanvi's cell line has chosen this week to behave, and will be past its best by Thursday. There is one microscope and it does not work nights.`,
+      presenter: FRIEND,
+      line: () => "My cells die by Thursday. You have the confocal all week. Half and half?",
+      expiresAfterMin: 420,
+      options: [
+        { id: "a", label: "Give Tanvi the whole week", risk: "low", hint: "Her experiment saved, yours pushed a month" },
+        { id: "b", label: "Split the microscope slot", risk: "low", hint: "Mornings hers, afternoons yours, both rushed" },
+        { id: "c", label: "Keep the booking you made", risk: "medium", hint: "By the register, and across a friendship" },
+      ],
+      defaultOptionId: "b",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} crossed out a week of bookings and wrote Tanvi's initials over them. Her images were the best the floor had seen all year. ${n}'s own samples went back into the minus eighty, and Tanvi has since been paying for every single lunch.`,
+          statDeltas: { mood: -3, social: 10 },
+          people: { [FRIEND]: 12, [MENTOR]: -2 },
+        },
+        b: {
+          narrative: (n) => `They split it, and overlapped at one o'clock each day with a tiffin between them on the bench outside the dark room. Neither got every image they wanted. Both got enough, and a running argument about whose turn it was to refill the immersion oil.`,
+          statDeltas: { mood: 6, energy: -6, social: 6 },
+          people: { [FRIEND]: 6 },
+        },
+        c: {
+          good: {
+            narrative: (n) => `${n} kept the week and got the full time course, clean, in one run. Tanvi found two free hours on the physics department's microscope and made do. She was cool for a few days and then, being Tanvi, turned up with a plan about something else.`,
+            statDeltas: { mood: 4, energy: -6 },
+            people: { [FRIEND]: -5, [MENTOR]: 4 },
+          },
+          bad: {
+            narrative: (n) => `${n} kept the week, and on Wednesday the laser tripped and stayed tripped until the engineer came on Friday. Nobody got anything. Tanvi's cells went into the bin, and she ate lunch on another floor for the rest of the month.`,
+            statDeltas: { mood: -12, social: -8 },
+            people: { [FRIEND]: -12 },
+          },
+          badChance: 0.35,
+        },
+      },
+    },
+    {
+      prompt: (n) => `The MSc practical batches have lost their demonstrator and Dr Iyer needs someone at the front of the teaching lab three afternoons a week until March. It pays a little on top of the fellowship. It also costs exactly the hours in which ${n}'s own experiments get done.`,
+      presenter: MENTOR,
+      line: () => "The MSc practicals need someone. It pays a little. It costs afternoons.",
+      expiresAfterMin: 480,
+      options: [
+        { id: "a", label: "Take all the MSc practicals", risk: "low", hint: "Six thousand a month, and a bench gathering dust" },
+        { id: "b", label: "Take half the batches", risk: "low", hint: "Some money, some afternoons, some patience" },
+        { id: "c", label: "Protect the bench time", risk: "medium", hint: "The thesis moves. Dr Iyer notes who said no" },
+      ],
+      defaultOptionId: "b",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} spent the winter teaching thirty MSc students to pipette without flooding the bench. Two of them were good and one was better than ${n}. The money went home to Maa. The experiments moved to evenings, and then to weekends, and then to a list.`,
+          statDeltas: { money: 6000, energy: -12, social: 8, mood: 2 },
+          people: { [MENTOR]: 7, [PARENT]: 4 },
+        },
+        b: {
+          narrative: (n) => `${n} took Tuesdays and Thursdays and guarded the other three afternoons like a dog with a bone. A student asked a question about gradients that ${n} could not answer and went away to read, which turned out to matter for chapter two.`,
+          statDeltas: { money: 3000, energy: -6, mood: 5, social: 4 },
+          people: { [MENTOR]: 4 },
+        },
+        c: {
+          good: {
+            narrative: (n) => `${n} said the bench could not spare the hours, and then made sure it was true. By February there were two finished figures on Dr Iyer's desk. He looked at them, then at ${n}, and said only, 'Yes. All right.'`,
+            statDeltas: { mood: 10, energy: -8 },
+            people: { [MENTOR]: 3 },
+            effect: { kind: "inspired", days: 1 },
+          },
+          bad: {
+            narrative: (n) => `${n} said no. Vikram said yes, and now has thirty students who call him sir and a line on his CV. The afternoons ${n} had protected went, mostly, on a centrifuge that needed a part from Hyderabad.`,
+            statDeltas: { mood: -8 },
+            people: { [MENTOR]: -6, [RIVAL]: -4 },
+          },
+          badChance: 0.45,
         },
       },
     },
@@ -1282,6 +1723,129 @@ const construction: Career = {
           narrative: (n) => `${n} said no and slept through three Sundays in a row. The shopkeeper's house went up to somebody else's drawing; Maa says the staircase is too steep, and mentions it most weeks.`,
           statDeltas: { energy: 8, mood: -3 },
           people: { [PARENT]: -2, [FRIEND]: -2 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `One of the women on the head-load gang brings her daughter to site because there is nowhere else to leave her. The girl is about four and fearless, and this morning she was found playing with bar offcuts directly under the hoist. Kiran, at the tea stall by the gate, saw it too.`,
+      presenter: LOVE,
+      line: () => "That little one is under the hoist again. Somebody will have to say it.",
+      expiresAfterMin: 420,
+      options: [
+        { id: "a", label: "Send the child off the site", risk: "low", hint: "By the rule book, and her mother loses the day's wage" },
+        { id: "b", label: "Set up a corner by the site office", risk: "low", hint: "A tarpaulin, a mat, and fifteen hundred rupees" },
+        { id: "c", label: "Take it up with the contractor", risk: "medium", hint: "It is his labour, and his answer may be short" },
+      ],
+      defaultOptionId: "b",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} said the child could not be on site, and said it as gently as a hard hat allows. The mother did not come the next day, or the one after. The gang worked a woman short for a week, and nobody said why within ${n}'s hearing.`,
+          statDeltas: { mood: -10, social: -5 },
+          people: { [LOVE]: -4 },
+        },
+        b: {
+          narrative: (n) => `${n} had a tarpaulin strung behind the site office and bought a mat, a slate and a tin of biscuits. By Friday there were five children on the mat and the watchman's mother minding them for a cup of tea an hour. Kiran sends over the broken rusks, free.`,
+          statDeltas: { money: -1500, mood: 14, social: 8 },
+          people: { [LOVE]: 8, [MENTOR]: 3 },
+        },
+        c: {
+          good: {
+            narrative: (n) => `Vikram listened, sighed, and then surprised everyone by sending two sheets of ply and a carpenter. 'An accident costs more than a shed,' he said, as if it had been his idea. It is known on site as Vikram's creche, and ${n} lets it be.`,
+            statDeltas: { mood: 9 },
+            people: { [RIVAL]: 5, [LOVE]: 4 },
+          },
+          bad: {
+            narrative: (n) => `Vikram said that he ran a building site and not a school, and that the mother could be replaced by noon. She was. ${n} saw the little girl at the gate once more, holding a bar offcut like a doll, and then not again.`,
+            statDeltas: { mood: -14 },
+            people: { [RIVAL]: -6, [LOVE]: -3 },
+            effect: { kind: "heartbroken", days: 1 },
+          },
+          badChance: 0.45,
+        },
+      },
+    },
+    {
+      prompt: (n) => `The owner of the third-floor flat has rung ${n} directly. He would like his balcony a metre and a half deeper than the sanctioned drawing, 'while the shuttering is up anyway', and has offered to make it worth everybody's while. The cantilever was not designed for it.`,
+      presenter: "phone",
+      line: () => "Just a little more balcony, beta. Who is going to come and measure?",
+      expiresAfterMin: 420,
+      options: [
+        { id: "a", label: "Build the extra balcony", risk: "medium", hint: "A happy client, an envelope, and steel that was not designed for it" },
+        { id: "b", label: "Refuse without revised drawings", risk: "low", hint: "A flat no, and a client who knows the director" },
+        { id: "c", label: "Send it to Raghav sir in writing", risk: "low", hint: "On record, off your desk" },
+      ],
+      defaultOptionId: "c",
+      outcomes: {
+        a: {
+          good: {
+            narrative: (n) => `${n} added two bars by eye and had it cast. The owner sent an envelope and a box of mangoes. The balcony is there, and ${n} looks up at it every single time the site jeep passes, and counts the plant pots on it.`,
+            statDeltas: { money: 12000, mood: -8 },
+            people: { [MENTOR]: -4 },
+          },
+          bad: {
+            narrative: (n) => `A hairline crack showed at the root of the slab within the month. Raghav sir had it propped, measured and broken out at the company's cost, and asked ${n} one question in the site office with the door shut. The envelope went back, with interest.`,
+            statDeltas: { money: -9000, mood: -18, energy: -8 },
+            people: { [MENTOR]: -12 },
+          },
+          badChance: 0.45,
+        },
+        b: {
+          narrative: (n) => `${n} said it could be done the day a stamped drawing arrived and not a day before. The owner rang the director. The director rang Raghav sir. Raghav sir rang nobody, and the balcony was cast at the sanctioned size on Thursday.`,
+          statDeltas: { mood: 6, energy: -4 },
+          people: { [MENTOR]: 6 },
+        },
+        c: {
+          narrative: (n) => `${n} wrote four lines to Raghav sir with the flat number and the dimension asked for. He replied with two words, 'Not approved', and copied the owner. It took a day, cost nothing, and ${n}'s name is nowhere on the refusal.`,
+          statDeltas: { mood: 4 },
+          people: { [MENTOR]: 4 },
+        },
+      },
+    },
+    {
+      prompt: (n) => `The fifth-floor slab is ready to pour and the weather office gives two dry days, both of them Dussehra. Half the crew has tickets home. Raghav sir wants the concrete in before the next spell of rain, and he wants ${n} standing on the deck while it goes in.`,
+      presenter: MENTOR,
+      line: () => "The pour cannot wait for Dussehra. I need you and thirty men on the day.",
+      expiresAfterMin: 480,
+      options: [
+        { id: "a", label: "Work the festival at double wages", risk: "medium", hint: "The slab cast dry, and thirty families short a father" },
+        { id: "b", label: "Pour through the night before", risk: "medium", hint: "Everyone home by morning, if the pump behaves" },
+        { id: "c", label: "Push the pour to after the festival", risk: "low", hint: "The crew goes home. The sky may not wait" },
+      ],
+      defaultOptionId: "c",
+      outcomes: {
+        a: {
+          narrative: (n) => `${n} argued the double wage out of head office and stood on the deck from six to six. The slab went in dry and level. In the evening somebody hung a marigold string on the mixer, and the men ate jalebi off a cement bag with grey hands.`,
+          statDeltas: { energy: -16, mood: 4, money: 2500 },
+          people: { [MENTOR]: 8 },
+          effect: { kind: "exhausted", days: 1 },
+        },
+        b: {
+          good: {
+            narrative: (n) => `They started at eight under four halogen lamps and the last bucket went in at ten past five. The crew caught the six o'clock bus with concrete still on their sandals. ${n} slept in the site office through most of Dussehra and did not mind at all.`,
+            statDeltas: { energy: -20, mood: 12 },
+            people: { [MENTOR]: 6, [LOVE]: 3 },
+            effect: { kind: "exhausted", days: 1 },
+          },
+          bad: {
+            narrative: (n) => `The pump choked at two in the morning with a third of the slab to go. They finished by hand, by headlight, and the joint will need watching for a year. Nine men missed their bus. ${n} bought their tickets for the next one and said nothing to head office.`,
+            statDeltas: { energy: -24, mood: -10, money: -3000 },
+            people: { [MENTOR]: -5 },
+            effect: { kind: "exhausted", days: 2 },
+          },
+          badChance: 0.4,
+        },
+        c: {
+          good: {
+            narrative: (n) => `${n} sent the crew home and covered the steel with tarpaulin. The rain held off a day longer than forecast and the slab went in the morning they came back, with sweets from four districts stacked on the site office table.`,
+            statDeltas: { mood: 10, energy: 6, social: 6 },
+            people: { [MENTOR]: -2 },
+          },
+          bad: {
+            narrative: (n) => `${n} sent the crew home. It rained for six days from the evening of Dussehra and the shuttering had to be struck, dried and reset. Raghav sir did not raise his voice. He simply wrote the new handover date on the board and underlined it twice.`,
+            statDeltas: { mood: -10, energy: -6 },
+            people: { [MENTOR]: -8 },
+          },
+          badChance: 0.4,
         },
       },
     },

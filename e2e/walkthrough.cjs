@@ -187,13 +187,13 @@ async function walkthrough(page, step) {
 
   /** Skips an hour at a time until a crossroads is standing on the stage. */
   const untilDecision = async (wantHighRisk) => {
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 260; i++) {
       await dismissCatchUp();
       const cards = await page.$$eval(T("decision-card"), (els) => els.map((e) => e.textContent));
       if (cards.some((c) => (wantHighRisk ? c.includes("high-risk") : true))) return { hours: i };
       await jump(1);
     }
-    throw new Error("no matching crossroads appeared within 150 game hours");
+    throw new Error("no matching crossroads appeared within 260 game hours");
   };
 
   await page.goto(APP_URL, { waitUntil: "networkidle2", timeout: 180000 });
@@ -206,7 +206,7 @@ async function walkthrough(page, step) {
   const designerDefault = await page.$eval(T("profession-designer"), (el) => el.getAttribute("aria-selected"));
   step(
     "six profession cards, on Onboarding and on Quick start, with Designer selected",
-    (await count('[data-testid^="profession-"]')) === 6 && (await count('[data-testid^="quick-profession-"]')) === 7 && designerDefault === "true",
+    (await count('[data-testid^="profession-"]')) === 6 && (await count('[data-testid^="quick-profession-"]')) === 7 && designerDefault === "true" && (await count(T("quick-gender-female"))) === 1 && (await count(T("quick-gender-male"))) === 1,
     (await text(T("profession-student"))).slice(0, 90),
   );
   await shot("01-onboarding.png");
@@ -215,7 +215,14 @@ async function walkthrough(page, step) {
   await createCharacter("Ananya", null, "Cricket");
   await shot("02-story-preview.png");
   await startLife();
-  step("onboarding to live view", true, await text(T("clock")));
+  const openingClock = await text(T("clock"));
+  await wait(T("thought-bubble"), 15000);
+  const greeting = await text(T("thought-bubble"));
+  step(
+    "a new life opens awake at 07:30 on its first morning, with a greeting",
+    openingClock.startsWith("Day 1 · 07:3") && (await page.$eval(T("scene-card"), (el) => el.getAttribute("aria-label"))) !== "Scene: Bedroom" && greeting.includes("First morning"),
+    `${openingClock}: "${greeting}"`,
+  );
   step("a woman is drawn with the female sprite", (await count(`${T("avatar-tap")} ${T("avatar-female")}`)) === 1);
   const money = await text(T("money"));
   step("money is shown in rupees", money.startsWith("₹"), money);
@@ -264,7 +271,7 @@ async function walkthrough(page, step) {
   // 3. A crossroads arrives in the world, and the bell rings for it
   const first = await untilDecision(false);
   await dev(false);
-  step("a crossroads appears on the stage", (await count(T("decide-button"))) === 1, `after ${first.hours} game hours`);
+  step("the first crossroads arrives within the first two game hours", (await count(T("decide-button"))) === 1 && first.hours <= 2, `after ${first.hours} game hours`);
   await shot("04-visitor.png");
   const guestLook = await page.$eval(T("visitor"), (el) => el.querySelector('[data-testid^="avatar-"]')?.getAttribute("data-testid") ?? "none");
   step("the visitor is drawn to match who they are", guestLook === "avatar-male", `${(await text(T("decision-card"))).slice(0, 15)}: ${guestLook}`);
@@ -303,6 +310,32 @@ async function walkthrough(page, step) {
   await page.click(T("diary-close"));
   await gone(T("diary-drawer"));
 
+  // 4b. A need nudge: a low ring offers one small thing to do, with a wait before the next
+  let lowRing = null;
+  for (let i = 0; i < 12 && !lowRing; i++) {
+    lowRing = await page.evaluate(() => {
+      const ring = [...document.querySelectorAll('[data-testid^="need-ring-"]')].find((el) => Number((el.getAttribute("aria-label") ?? "").match(/ (\d+) of 100/)?.[1] ?? 100) < 60);
+      return ring ? ring.getAttribute("data-testid") : null;
+    });
+    if (!lowRing) await jump(1);
+  }
+  await dismissCatchUp();
+  await dev(false);
+  const asleepNow = (await page.$eval(T("scene-card"), (el) => el.getAttribute("aria-label"))) === "Scene: Bedroom";
+  await page.click(T(lowRing));
+  await wait(T("nudge-card"));
+  const offer = `${(await text(T("nudge-card"))).replace("Do it", "")}`;
+  await shot("09b-nudge.png");
+  step("a ring below 60 offers a one-tap nudge with what it does", /[+−]\d+ (Energy|Hunger|Mood|Health|Social)/.test(offer) || asleepNow, `${lowRing}: ${offer}`);
+  if (!asleepNow) {
+    const diaryBefore = await text(T("diary-handle"));
+    await page.click(T("nudge-button"));
+    await gone(T("nudge-card"));
+    await wait(T("delta-badge"), 5000);
+    await page.waitForFunction((sel, before) => document.querySelector(sel)?.textContent !== before, { timeout: 15000 }, T("diary-handle"), diaryBefore);
+    step("the nudge lands on the ring and in the diary", true, (await text(T("diary-handle"))).slice(0, 70));
+  }
+
   // 5. A decision left to expire: the catch-up card says what they chose alone
   await untilDecision(false);
   await jump(24);
@@ -310,7 +343,17 @@ async function walkthrough(page, step) {
   const alone = (await count(T("catch-up-chose"))) >= 1 ? await text(T("catch-up-chose")) : "";
   step("catch-up card says what they chose alone", alone.includes("chose alone"), alone);
   step("catch-up card shows the impact", (await count(`${T("catch-up")} ${T("ripple-chip")}`)) >= 1);
+  const compact = await page.$eval(T("catch-up-item"), (el) => el.getBoundingClientRect().height);
   await shot("10-catch-up.png");
+  await page.mouse.click(195, 820); // outside the card
+  await page.mouse.click(8, 8);
+  await sleep(500);
+  step("a tap outside does not throw the catch-up away", (await count(T("catch-up"))) === 1);
+  await page.click(T("catch-up-item"));
+  await sleep(300);
+  const expanded = await page.$eval(T("catch-up-item"), (el) => el.getBoundingClientRect().height);
+  step("each catch-up item is a few scannable lines and opens for the whole story", compact < 260 && expanded > compact, `${Math.round(compact)}px -> ${Math.round(expanded)}px`);
+  await shot("10b-catch-up-open.png");
   await dismissCatchUp();
   step("catch-up card dismisses back to the world", (await count(T("catch-up"))) === 0 && (await count(T("scene-card"))) === 1);
   if (await count(T("status-chip"))) console.log(`      status effect on the HUD: ${await text(T("status-chip"))}`);
@@ -325,6 +368,7 @@ async function walkthrough(page, step) {
     highlights >= 3 && highlights <= 5,
     `${highlights} highlights: ${await text(T("recap-headline"))}`,
   );
+  step("the header names the days it summarises", /Highlights from your last \d+ days/i.test(await text(T("catch-up-window"))), await text(T("catch-up-window")));
   await shot("11-recap.png");
   await dismissCatchUp();
   const dayAfter = Number((await text(T("clock"))).match(/Day (\d+)/)[1]);
@@ -386,7 +430,7 @@ async function walkthrough(page, step) {
   await page.click(T("demo-preset-late"));
   await gone(T("demo-presets"));
   await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "60", { timeout: 30000 }, T("age"));
-  step("the ready-made 60-year-old is a different person from the 22-year-old", (await page.$eval("body", (b) => b.textContent)).includes("Meera") && (await count(`${T("avatar-tap")} ${T("avatar-female")}`)) === 1);
+  step("the ready-made 60-year-old is a different person from the 22-year-old", (await page.$eval("body", (b) => b.textContent)).includes("Kavya") && (await count(`${T("avatar-tap")} ${T("avatar-female")}`)) === 1);
   step("demo preset starts a ready-made life at 60", (await text(T("money"))).startsWith("₹"), `age ${await text(T("age"))}, ${await text(T("money"))}`);
   await jump(1);
   await jump(24);
@@ -406,12 +450,13 @@ async function walkthrough(page, step) {
   await page.click(T("demo-open"));
   await wait(T("demo-presets"));
   await page.click(T("quick-profession-doctor"));
+  await page.click(T("quick-gender-male"));
   await sleep(400);
   if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, "19-quick-professions.png") });
   await page.click(T("demo-preset-fresh"));
   await gone(T("demo-presets"));
   await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "25", { timeout: 30000 }, T("age"));
-  step("the doctor is a different person from the designer", (await page.$eval("body", (b) => b.textContent)).includes("Aarav") && (await count(`${T("avatar-tap")} ${T("avatar-male")}`)) === 1);
+  step("Quick start as a man gives a male doctor", (await page.$eval("body", (b) => b.textContent)).includes("Nikhil") && (await count(`${T("avatar-tap")} ${T("avatar-male")}`)) === 1);
   step("the doctor's life starts at 25 with a doctor's balance", (await text(T("money"))) === "₹45,000", `age ${await text(T("age"))}, ${await text(T("money"))}`);
 
   const scene = () => page.$eval(T("scene-card"), (el) => el.getAttribute("aria-label"));

@@ -58,6 +58,8 @@ export interface EngineState {
   currentActivity: CurrentActivity | null;
   /** Status effects still running. */
   effects: StatusEffect[];
+  /** Days in a row that ended with nothing in the bank. */
+  debtDays?: number;
 }
 
 /** Something stored earlier that takes effect at a known game minute. */
@@ -166,6 +168,7 @@ export function advance(input: EngineInput): EngineResult {
   let healthRisk = input.state.healthRisk;
   let streak = input.state.lowNeedsStreakDays;
   let effects = input.state.effects ?? [];
+  let debtDays = input.state.debtDays ?? 0;
   const moneyScale = input.moneyScale ?? packFor(input.locale).moneyScale;
   const npcRoles = input.npcRoles ?? {};
 
@@ -226,6 +229,8 @@ export function advance(input: EngineInput): EngineResult {
     }
 
     const age = ageYearsAt(startAgeYears, day);
+    // Counted before payday, so a month that ran dry still shows as one.
+    debtDays = money <= 0 ? debtDays + 1 : 0;
 
     // Payday: the month's pay comes in and the rent and bills go out, in one diary line.
     if ((day + 1) % GAME_DAYS_PER_MONTH === 0) {
@@ -395,7 +400,13 @@ export function advance(input: EngineInput): EngineResult {
 
     if (mod === block.endMin - 1) {
       // What this part of the day cost: a fare, a chai, a dinner out. Home is free.
-      money -= toPrice(blockCost(block, day), moneyScale);
+      const cost = toPrice(blockCost(block, day), moneyScale);
+      if (cost > 0 && money <= 0) {
+        // Nothing in the bank: they walk instead of paying the fare, and go without the meal out.
+        applyDeltas({ mood: -4, energy: -3, ...(block.activityType === "eat" ? { hunger: -12 } : {}) });
+      } else {
+        money -= cost;
+      }
     }
 
     m++;
@@ -410,6 +421,7 @@ export function advance(input: EngineInput): EngineResult {
       money,
       healthRisk,
       lowNeedsStreakDays: streak,
+      debtDays,
       effects: finalDeath ? [] : effects.filter((e) => e.untilSimMinutes > m),
       currentActivity: finalDeath
         ? null

@@ -59,9 +59,13 @@ describe("day plan schema", () => {
     expect(GenerateDayPlanOutputSchema.safeParse(plan).success).toBe(false);
   });
 
-  it("requires 2-3 decisions", () => {
+  it("takes one crossroads a day, two at most", () => {
     const plan = validPlan();
     plan.decisions = [decision("1")];
+    expect(GenerateDayPlanOutputSchema.safeParse(plan).success).toBe(true);
+    plan.decisions = [];
+    expect(GenerateDayPlanOutputSchema.safeParse(plan).success).toBe(false);
+    plan.decisions = [decision("1"), decision("2"), decision("3")];
     expect(GenerateDayPlanOutputSchema.safeParse(plan).success).toBe(false);
   });
 

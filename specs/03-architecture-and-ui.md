@@ -128,6 +128,11 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - **Workplace art.** The generic work scene is replaced by the profession's own: classroom (blackboard, desks), hospital ward (bed, drip stand), research lab (bench with glassware), construction site (scaffold, mixer, cones, open sky). The student studies in the campus library; the designer keeps the studio.
 - **Work gear.** During `work` and `study` blocks only, the avatar wears a small cue: a backpack (student), a lanyard and ID card (teacher), a white coat and stethoscope (doctor), a lab coat with pens (scientist), a yellow hard hat (construction), headphones (designer). It comes off at home.
 
+### Need nudges on the rings
+- Tapping a ring at 60 or above shows its name and value for two seconds, as before.
+- Tapping a ring **below 60** opens a nudge card just above the rings: the action, what it costs and gives ("−₹40, +18 Energy, +6 Hunger"), and a **Do it** button. A second tap on the ring puts it away.
+- After the tap the card closes, the changes float off the rings as badges, the money badge shows any cost, and the diary handle shows the new line. While the cooldown runs the card says how long is left; while the character sleeps it says so.
+
 ### Money on the HUD
 - **Money badge.** The client compares the balance between two reads of `/now`. Any difference shows as a badge just under the money pill, green with a plus or red with a minus, in the locale's currency. It drifts down a few pixels and fades in about 2.5 seconds. This covers fares and food, payday, rent, happenings and crossroads with one rule. After a long absence it shows the net change.
 - **Low cash.** When `lowCash` is true the pill is amber; at zero or below it is red. Every third thought is about money, using the currency's everyday name from the locale pack.
@@ -157,6 +162,11 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - Layout, top to bottom: a small heading ("While you were away"); the recap headline and highlights when there is one; then one row per missed moment. A row for a decision shows the question in a line, **what they chose alone** as a quoted chip, the outcome sentence, and the impact as the same chips the ripple pill uses (needs, money, people, status effect). A row for an event shows its title and impact chips.
 - At most five rows, newest first, with "and N more in the diary" when there are more.
 - One button, **Got it**, dismisses the card and marks everything on it read. Tapping the dimmed stage does the same.
+
+### Catch-Up Card: compact and deliberate
+- **Header.** When there is a recap the kicker reads "Highlights from your last N days", where N is the window the recap actually summarises. Without one it reads "While you were away".
+- **Items.** A decision made alone is three short parts: one line of situation (first sentence only), "<name> chose alone: **<choice>**", and one sentence of outcome with the change chips. Tapping the item opens the full dilemma and outcome; tapping again closes it.
+- **Dismissing.** Only the **Continue** button closes the card and marks its items read. Taps on the backdrop do nothing, and there is no close button.
 
 ### Notification bell
 - A bell in the top HUD, left of the money pill, with a red count badge when there are unread events. Shown when the server is in demo mode or there is at least one unread event.

@@ -38,6 +38,8 @@ const MemoryContextSchema = z.object({
   chapter: z.string(),
   weeks: z.array(z.string()),
   days: z.array(z.string()),
+  /** Option labels chosen in the last week, so the same dilemma is not offered again. */
+  recentChoices: z.array(z.string()).optional(),
 });
 
 const StateContextSchema = z.object({ needs: NeedsSchema, money: z.number() });
@@ -136,7 +138,8 @@ export const GenerateDayPlanOutputSchema = z.object({
       }),
     )
     .max(2),
-  decisions: z.array(PlannedDecisionSchema).min(2).max(3),
+  /** One major crossroads a day. */
+  decisions: z.array(PlannedDecisionSchema).min(1).max(2),
 });
 
 // ---------- 4.3 NarrateMoment ----------

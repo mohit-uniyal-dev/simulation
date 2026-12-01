@@ -3,6 +3,7 @@ export * from "./time";
 export * from "./locales";
 export * from "./professions";
 export * from "./people";
+export * from "./nudges";
 export * from "./schemas/entities";
 export * from "./schemas/ai";
 export * from "./schemas/api";

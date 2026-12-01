@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
+  LIFE_STARTS_AT_MINUTES,
   ageYearsAt,
   minuteOfDay,
   packFor,
   simDayOf,
   type Character,
   type Decision,
+  type NeedKey,
   type NotificationEvent,
   type NowResponse,
   type RecapResponse,
@@ -188,6 +190,18 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
 
   const clearRipple = useCallback(() => setRipple(null), []);
 
+  // Need nudges: when each need can be nudged again, by game minute.
+  const [nudgeReadyAt, setNudgeReadyAt] = useState<Record<string, number>>({});
+  const nudge = useCallback(
+    async (need: NeedKey) => {
+      const done = await api.nudge(id, need);
+      setNudgeReadyAt((prev) => ({ ...prev, [need]: done.readyAtSimMinutes }));
+      setChanges({ id: Date.now(), ripple: { statDeltas: done.statDeltas, people: [], effect: null } });
+      await refreshRef.current();
+    },
+    [id],
+  );
+
   /** Ends this life early and goes back to the start screen. */
   const startOver = useCallback(async () => {
     await api.abandon(id);
@@ -290,6 +304,7 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           paused={paused}
           effect={effect?.kind ?? null}
           lowCash={now.lowCash}
+          firstMorning={simMinutes < LIFE_STARTS_AT_MINUTES + 60}
           visitor={visitor}
           topInset={effect || paused ? 104 : 78}
         />
@@ -318,7 +333,16 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
       </View>
 
       <View style={styles.tray}>
-        <NeedRings needs={now.needs} bursts={burst} />
+        <NeedRings
+          needs={now.needs}
+          bursts={burst}
+          locale={locale}
+          money={now.money}
+          simMinutes={simMinutes}
+          asleep={activity?.type === "sleep" || paused}
+          nudgeReadyAt={nudgeReadyAt}
+          onNudge={nudge}
+        />
         {error ? <Text style={styles.trayError}>{error}</Text> : null}
         <DiaryHandle latest={now.latestEntry} onOpen={() => setDiaryOpen(true)} />
       </View>

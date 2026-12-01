@@ -19,7 +19,7 @@ describe("lazy simulation and day plans", () => {
   it("generates one plan on first open and records the day so far", async () => {
     world = await makeWorld();
     const id = await world.createActive();
-    world.advance(10 * MIN); // 10:00 on day 0
+    world.advance(2.5 * MIN); // 10:00 on day 0: the life began at 07:30
 
     const now = NowResponseSchema.parse((await world.get(`/characters/${id}/now`)).body);
     expect(now.simMinutes).toBe(600);
@@ -28,7 +28,7 @@ describe("lazy simulation and day plans", () => {
     expect(now.pendingDecisions).toHaveLength(1);
 
     const timeline = TimelineResponseSchema.parse((await world.get(`/characters/${id}/timeline`)).body);
-    expect(timeline.events.length).toBeGreaterThanOrEqual(5);
+    expect(timeline.events.length).toBeGreaterThanOrEqual(2); // the morning so far, from 07:30
     expect(timeline.events[0]!.simMinutes).toBeLessThanOrEqual(600);
     expect(timeline.events.every((e) => e.narrative)).toBe(true);
 
@@ -178,9 +178,13 @@ describe("decisions", () => {
   it("ends the life when a high-risk choice turns out fatal", async () => {
     world = await makeWorld(mockWith("ResolveDecision", fatalReply));
     const id = await world.createActive();
-    world.advance(19 * MIN); // 19:00: the evening decision with a high-risk option is open
-    const pending = (await world.get(`/characters/${id}/now`)).body.pendingDecisions;
-    const risky = pending.find((d: any) => d.options.some((o: any) => o.risk === "high"));
+    // The first morning's crossroads is always a gentle one, so the dangerous one comes on a later day.
+    let risky: any;
+    for (let day = 0; day < 8 && !risky; day++) {
+      world.advance(day === 0 ? 11.6 * MIN : 24 * MIN); // 19:06 each evening; morning ones are still open
+      const pending = (await world.get(`/characters/${id}/now`)).body.pendingDecisions;
+      risky = pending.find((d: any) => d.options.some((o: any) => o.risk === "high"));
+    }
     const option = risky.options.find((o: any) => o.risk === "high");
 
     const res = await world.post(`/decisions/${risky.id}/choose`, { optionId: option.id });
@@ -320,7 +324,7 @@ describe("ending a life early", () => {
     world.advance(600 * MIN);
     const old = (await world.get(`/characters/${id}/now`)).body;
     expect(old.status).toBe("abandoned");
-    expect(old.simMinutes).toBe(300); // frozen where it was left: 5 real minutes
+    expect(old.simMinutes).toBe(450 + 300); // frozen where it was left: 5 real minutes after a 07:30 start
     expect((await world.post(`/characters/${id}/pause`)).status).toBe(400);
     // Asking twice changes nothing.
     expect((await world.post(`/characters/${id}/abandon`)).body.character.status).toBe("abandoned");
@@ -353,12 +357,12 @@ describe("pause and resume", () => {
     world.advance(3 * REAL_DAY);
     const paused = (await world.get(`/characters/${id}/now`)).body;
     expect(paused.status).toBe("paused");
-    expect(paused.simMinutes).toBe(300);
+    expect(paused.simMinutes).toBe(450 + 300);
 
     expect((await world.post(`/characters/${id}/resume`)).body.character.status).toBe("active");
     world.advance(1 * MIN);
     const resumed = (await world.get(`/characters/${id}/now`)).body;
-    expect(resumed.simMinutes).toBe(360);
+    expect(resumed.simMinutes).toBe(450 + 360);
     expect(resumed.recapAvailable).toBe(false);
   });
 

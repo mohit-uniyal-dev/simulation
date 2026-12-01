@@ -30,6 +30,17 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - The locale is fixed for a life. A new life can pick a different one.
 - New characters and the demo's Quick start lives default to India. Quick start has a toggle so a tester can pick India or Global.
 
+### The first morning
+- A new life begins **awake at 07:30 on day 1**, never asleep at midnight. The first thought is a greeting, and the first crossroads arrives within the first two game hours and is never a high-risk one.
+
+### Crossroads pacing
+- **One major crossroads a day.** Mornings and evenings in turn.
+- **No repeats inside a week.** A dilemma the character has faced, with the player or alone, does not come back for at least five game days. Each India career has seven of its own, so a month away sees all of them.
+
+### Need nudges
+- Between crossroads the player can still do something. A need ring that has dipped **below 60** offers a nudge when tapped: one small thing to do right now ("Grab chai and a snack", "Text a friend", "Take a 20-minute power nap"), with what it costs and what it gives.
+- One tap does it. The same need cannot be nudged again for four game hours, and not while the character is asleep. A nudge that costs money is swapped for a free one when there is none.
+
 ### A life runs continuously
 - A real life cannot be paused. The clock runs whether or not the player is watching, which is the point of the game: decisions expire, days pass, the character gets on with it, and the Catch-Up Card tells the player what they missed.
 - Pause and resume exist only as tester controls. They appear inside the Dev popover (development builds and demo servers) next to the time skips, and the server refuses them everywhere else.
@@ -37,6 +48,8 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 ### Money
 - The balance at the top of the screen is alive. Ordinary days cost money: a fare each way (₹60-150 in India), a chai or a coffee out (₹50-180), a dinner or a night out (₹250), the shopping. Home is free: sleeping, a meal cooked at home, an evening in.
 - Work does not pay by the hour. Every **30 game days** (12 real hours) is **payday**: the month's pay or allowance comes in and the rent and bills go out, with one line in the diary. In India: Student ₹5,000 allowance and ₹2,500 hostel and mess fees; Teacher ₹25,000 and ₹8,000; Designer and Site engineer ₹30,000 and ₹10,000; Scientist ₹35,000 and ₹11,000; Doctor ₹45,000 and ₹14,000. Later in life pay is higher and so is the rent, up to ₹20,000. Global uses the same amounts divided by 25, in dollars.
+- **Debt.** At zero or below, the character stops paying: they walk instead of taking the fare and go without the meal out, and mood, energy and hunger suffer for it. After two days in a row like that, the day's crossroads is **the call from home**: take the loan, ask work for an advance, or tough it out. Left alone, they take the loan.
+- **Retirement.** From 60 the monthly pay is a pension (₹12,000-18,000 in India) against bills and medicines of about the same or a little more, so savings drift down instead of piling up.
 - **Low cash.** Under ₹1,500 (or $150) the money pill turns amber, and red at zero or below. The character starts thinking about it ("Counting every rupee until payday...").
 - Every change in the balance shows as a small green or red amount under the money pill, so a fare, a payday or a choice is felt straight away.
 
@@ -50,6 +63,7 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - The profession shapes the start of the life: the starting age and bank balance (a student starts at 19 on a small allowance; the others at 22-25 with a first salary behind them), the workplace, the daily routine, what the character thinks about, and the dilemmas that come up.
 - It is a starting point, not a cage. As the character ages the story moves on to the shared mid-life and late-life arcs, keeping the profession's own job titles.
 - Every ready-made life is a different person: the name, gender and look change with the profession as well as the stage of life (in India the 22-ish designer is Ananya, the teacher Meera, the doctor Aarav, the student Kavya).
+- Quick start has a **Female / Male** toggle, so any profession and stage can be played as either; the name and the look follow.
 - Quick start has the same choice as six compact buttons. The "22" life starts at the profession's own age; the later-life presets keep their ages.
 - A re-roll keeps the profession and writes a different post in it.
 

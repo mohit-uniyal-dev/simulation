@@ -68,10 +68,13 @@ describe("locale packs", () => {
     world = await makeWorld();
     const india = await world!.post("/dev/demo-preset", { preset: "midlife" });
     expect(india.body.character.locale).toBe("IN");
-    // Each stage is a different person: the mid-life preset is the second suggested name, and a man.
-    expect(india.body.character.name).toBe(packFor("IN").onboarding.nameSuggestions[1]);
-    expect(india.body.character.gender).toBe("Male");
-    expect(india.body.character.avatar.hair).toBe("short");
+    // Each stage is a different person, and the player picks a woman (the default) or a man.
+    expect(india.body.character.name).toBe("Meera");
+    expect(india.body.character.gender).toBe("Female");
+    const man = await world!.post("/dev/demo-preset", { preset: "midlife", gender: "male" });
+    expect(man.body.character.name).toBe("Kabir");
+    expect(man.body.character.gender).toBe("Male");
+    expect(man.body.character.avatar.hair).toBe("short");
     const fresh = await world!.post("/dev/demo-preset", { preset: "fresh" });
     expect(fresh.body.character.name).toBe(packFor("IN").onboarding.nameSuggestions[0]);
     expect(fresh.body.character.gender).toBe("Female");

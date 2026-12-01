@@ -21,6 +21,7 @@ import {
   NotificationPrefsSchema,
   NudgeSchema,
   SimStateSchema,
+  StatDeltasSchema,
   TraitsSchema,
   UserSchema,
 } from "./entities";
@@ -123,8 +124,18 @@ export const PushTokenRequestSchema = z.object({
 });
 
 // POST /characters/:id/nudges
-export const CreateNudgeRequestSchema = z.object({ nudgeKey: z.string().min(1) });
-export const CreateNudgeResponseSchema = z.object({ nudge: NudgeSchema, event: EventSchema });
+export const CreateNudgeRequestSchema = z.object({ need: z.enum(["energy", "hunger", "mood", "health", "social"]) });
+export const CreateNudgeResponseSchema = z.object({
+  nudge: NudgeSchema,
+  event: EventSchema,
+  needs: NeedsSchema,
+  money: z.number().int(),
+  /** What changed, for the badges on the rings. */
+  statDeltas: StatDeltasSchema,
+  /** The game minute from which this need can be nudged again. */
+  readyAtSimMinutes: z.number().int(),
+});
+export type CreateNudgeResponse = z.infer<typeof CreateNudgeResponseSchema>;
 
 // GET /characters/:id/obituary
 export const ObituaryResponseSchema = z.object({
@@ -152,6 +163,8 @@ export const DemoPresetRequestSchema = z.object({
   preset: z.enum(DEMO_PRESETS),
   name: z.string().min(1).max(60).optional(),
   locale: z.string().min(2).max(12).default("IN"),
+  /** Which of the two ready-made people to play; sets the name and the look. */
+  gender: z.enum(["female", "male"]).default("female"),
   /** The "fresh" preset starts at the age and balance of this profession. */
   profession: ProfessionSchema.default(DEFAULT_PROFESSION),
 });

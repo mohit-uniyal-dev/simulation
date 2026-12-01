@@ -87,7 +87,7 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
   await q.query(
     `WITH st AS (
        UPDATE sim_states SET last_advanced_sim_minutes = $2, current_activity = $3::jsonb, needs = $4::jsonb,
-         money = $5, health_risk = $6, low_needs_streak_days = $7, effects = $13::jsonb WHERE character_id = $1::uuid
+         money = $5, health_risk = $6, low_needs_streak_days = $7, effects = $13::jsonb, debt_days = $16 WHERE character_id = $1::uuid
      ), pl AS (
        INSERT INTO day_plans (character_id, sim_day, source, blocks, created_at)
        SELECT $1::uuid, x.sim_day, x.source, x.blocks, x.created_at
@@ -153,8 +153,36 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
       json(s.effects),
       json(w.npcDeltas),
       json(notificationRecords(w.notifications, now)),
+      s.debtDays ?? 0,
     ],
   );
+}
+
+/** Stores a need nudge: the new needs and balance, its diary line, and the nudge itself. */
+export async function persistNudge(
+  q: Queryable,
+  characterId: string,
+  w: { needs: Needs; money: number; event: EventRow; nudgeId: string; text: string },
+) {
+  await q.query(
+    `WITH st AS (
+       UPDATE sim_states SET needs = $2::jsonb, money = $3 WHERE character_id = $1::uuid
+     ), ev AS (
+       ${insertEventsSql(4)}
+     )
+     INSERT INTO nudges (id, character_id, text, created_at_sim_minutes, outcome, event_id)
+     VALUES ($5::uuid, $1::uuid, $6, $7, 'followed', NULL)`,
+    [characterId, json(w.needs), w.money, json(eventRecords([w.event])), w.nudgeId, w.text, w.event.simMinutes],
+  );
+}
+
+/** The game minute of the latest nudge with this text, or null. */
+export async function lastNudgeAt(q: Queryable, characterId: string, texts: string[]): Promise<number | null> {
+  const rows = await q.query(
+    "SELECT max(created_at_sim_minutes) AS at FROM nudges WHERE character_id = $1 AND text = ANY($2::text[])",
+    [characterId, texts],
+  );
+  return rows[0]?.at ?? null;
 }
 
 export interface ChoiceWrites {

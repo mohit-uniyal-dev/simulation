@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { NotificationEvent, RecapResponse } from "@sim/shared";
 import { NATIVE } from "../anim";
@@ -16,9 +16,53 @@ interface Props {
   onDismiss: () => void;
 }
 
+const firstSentence = (text: string) => {
+  const end = text.search(/[.!?](\s|$)/);
+  return end === -1 ? text : text.slice(0, end + 1);
+};
+
+/** One decision the character made alone: a line of situation, the choice, the outcome. Tap for the whole story. */
+function AloneItem({ note, characterName, locale }: { note: NotificationEvent; characterName: string; locale: string }) {
+  const [open, setOpen] = useState(false);
+  const { payload } = note;
+  const situation = payload.prompt ?? note.title;
+  const outcome = payload.narrative ?? note.body;
+  return (
+    <Pressable
+      testID="catch-up-item"
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={open ? "Show less" : "Show the whole story"}
+      onPress={() => setOpen((o) => !o)}
+      style={styles.alone}
+    >
+      <View style={styles.rowTop}>
+        <View style={[styles.icon, { backgroundColor: colors.marigold }]}>
+          <Icon name="fork" size={13} color={colors.ink} />
+        </View>
+        <Text style={styles.what} numberOfLines={open ? undefined : 1} testID="catch-up-situation">
+          {payload.presenterName ? `${payload.presenterName.split(" ")[0]}: ` : ""}
+          {open ? situation : firstSentence(situation)}
+        </Text>
+      </View>
+      {payload.chosenLabel ? (
+        <Text style={styles.chose} testID="catch-up-chose">
+          {characterName} chose alone: <Text style={styles.choseLabel}>{payload.chosenLabel}</Text>
+        </Text>
+      ) : null}
+      <Text style={styles.text} numberOfLines={open ? undefined : 2}>
+        {open ? outcome : firstSentence(outcome)}
+      </Text>
+      {payload.ripple ? <RippleChips ripple={payload.ripple} locale={locale} /> : null}
+      <Text style={styles.more}>{open ? "Show less" : "Tap for the whole story"}</Text>
+    </Pressable>
+  );
+}
+
 /**
- * Shown over the stage when the player comes back: what happened, what the character
- * chose on their own, and what it did to their life and the people in it.
+ * Shown over the stage when the player comes back: what the character chose on their own
+ * and what it did, then the highlights of the days that were summarised. It stays until
+ * the player taps Continue, so a stray tap cannot throw the recap away.
  */
 export function CatchUpCard({ characterName, locale, recap, items, onDismiss }: Props) {
   const pop = useRef(new Animated.Value(0)).current;
@@ -33,71 +77,55 @@ export function CatchUpCard({ characterName, locale, recap, items, onDismiss }: 
 
   return (
     <View style={styles.layer}>
-      <Pressable style={styles.scrim} onPress={onDismiss} accessibilityLabel="Dismiss" />
+      <View style={styles.scrim} />
       <Animated.View testID="catch-up" style={[styles.card, { opacity: pop, transform: [{ translateY: pop.interpolate({ inputRange: [0, 1], outputRange: [-30, 0] }) }] }]}>
         <View style={styles.head}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.kicker}>While you were away{days > 1 ? ` · ${days} days` : ""}</Text>
-            <Text style={styles.headline} testID="recap-headline">
-              {recap?.headline ?? (alone.length ? `${characterName} made ${alone.length === 1 ? "a decision" : `${alone.length} decisions`} without you.` : `Life went on for ${characterName}.`)}
-            </Text>
-          </View>
-          <Pressable testID="catch-up-close" accessibilityRole="button" accessibilityLabel="Dismiss" onPress={onDismiss} hitSlop={10} style={styles.close}>
-            <Icon name="close" size={15} color={colors.ink} />
-          </Pressable>
+          <Text style={styles.kicker} testID="catch-up-window">
+            {days > 1 ? `Highlights from your last ${days} days` : "While you were away"}
+          </Text>
+          <Text style={styles.headline} testID="recap-headline">
+            {recap?.headline ?? (alone.length ? `${characterName} made ${alone.length === 1 ? "a decision" : `${alone.length} decisions`} without you.` : `Life went on for ${characterName}.`)}
+          </Text>
         </View>
 
         <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.body}>
           {alone.map((n) => (
-            <View key={n.id} style={styles.alone} testID="catch-up-item">
-              <View style={styles.rowTop}>
-                <View style={[styles.icon, { backgroundColor: colors.marigold }]}>
-                  <Icon name="fork" size={14} color={colors.ink} />
-                </View>
-                <Text style={styles.what}>
-                  {n.payload.presenterName ? `${n.payload.presenterName}: ` : ""}
-                  {n.payload.prompt ?? n.title}
-                </Text>
-              </View>
-              {n.payload.chosenLabel ? (
-                <Text style={styles.chose} testID="catch-up-chose">
-                  {characterName} chose alone: <Text style={styles.choseLabel}>{n.payload.chosenLabel}</Text>
-                </Text>
-              ) : null}
-              <Text style={styles.text}>{n.payload.narrative ?? n.body}</Text>
-              {n.payload.ripple ? <RippleChips ripple={n.payload.ripple} locale={locale} /> : null}
-            </View>
+            <AloneItem key={n.id} note={n} characterName={characterName} locale={locale} />
           ))}
 
           {recap?.highlights.map((h, i) => (
             <View key={`h${i}`} style={styles.row} testID="recap-highlight">
               <View style={styles.icon}>
-                <Icon name="star" size={14} color="#FFFFFF" />
+                <Icon name="star" size={13} color="#FFFFFF" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>
+                <Text style={styles.rowTitle} numberOfLines={2}>
                   Day {h.simDay + 1} · {h.title}
                 </Text>
-                <Text style={styles.text}>{h.text}</Text>
+                <Text style={styles.text} numberOfLines={2}>
+                  {h.text}
+                </Text>
               </View>
             </View>
           ))}
 
           {events.map((n) => (
-            <View key={n.id} style={styles.row} testID="catch-up-item">
+            <View key={n.id} style={styles.row} testID="catch-up-event">
               <View style={styles.icon}>
-                <Icon name="star" size={14} color="#FFFFFF" />
+                <Icon name="star" size={13} color="#FFFFFF" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle}>{n.title}</Text>
-                <Text style={styles.text}>{n.payload.narrative ?? n.body}</Text>
+                <Text style={styles.rowTitle} numberOfLines={2}>
+                  {n.title}
+                </Text>
+                {n.payload.ripple ? <RippleChips ripple={n.payload.ripple} locale={locale} /> : null}
               </View>
             </View>
           ))}
         </ScrollView>
 
         <View style={styles.foot}>
-          <Button testID="catch-up-dismiss" label="Got it" onPress={onDismiss} />
+          <Button testID="catch-up-dismiss" label="Continue" onPress={onDismiss} />
         </View>
       </Animated.View>
     </View>
@@ -108,19 +136,19 @@ const styles = StyleSheet.create({
   layer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 45, justifyContent: "flex-start" },
   scrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(21,18,43,0.5)" },
   card: { marginTop: 70, marginHorizontal: space.md, maxHeight: "76%", backgroundColor: colors.card, borderRadius: radius.lg, overflow: "hidden", ...shadow(3) },
-  head: { flexDirection: "row", alignItems: "flex-start", gap: space.md, padding: space.lg, paddingBottom: space.md, backgroundColor: colors.inkDeep },
+  head: { padding: space.lg, paddingBottom: space.md, backgroundColor: colors.inkDeep },
   kicker: { fontSize: 12, fontFamily: fonts.display, color: colors.marigold, textTransform: "uppercase", letterSpacing: 0.8 },
   headline: { fontSize: 19, lineHeight: 25, fontFamily: fonts.displayMedium, color: "#FFFFFF", marginTop: 2 },
-  close: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
-  body: { padding: space.lg, gap: space.md },
-  alone: { backgroundColor: colors.marigoldSoft, borderRadius: radius.md, padding: space.md, gap: 7 },
-  rowTop: { flexDirection: "row", gap: space.sm, alignItems: "flex-start" },
-  row: { flexDirection: "row", gap: space.md, alignItems: "flex-start" },
-  icon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  what: { flex: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.bodyMedium, color: colors.ink },
-  chose: { fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.ink },
-  choseLabel: { fontFamily: fonts.bodyMedium, color: colors.primaryDark },
+  body: { padding: space.md, gap: space.sm },
+  alone: { backgroundColor: colors.marigoldSoft, borderRadius: radius.md, padding: space.md, gap: 5 },
+  rowTop: { flexDirection: "row", gap: space.sm, alignItems: "center" },
+  row: { flexDirection: "row", gap: space.md, alignItems: "flex-start", paddingHorizontal: 4, paddingVertical: 2 },
+  icon: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  what: { flex: 1, fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.muted },
+  chose: { fontSize: 14, lineHeight: 20, fontFamily: fonts.body, color: colors.ink },
+  choseLabel: { fontFamily: fonts.bodyMedium, color: colors.ink },
   rowTitle: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bodyMedium, color: colors.ink },
   text: { fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.muted },
+  more: { fontSize: 12, fontFamily: fonts.bodyMedium, color: colors.primaryDark },
   foot: { padding: space.lg, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.line },
 });

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  LIFE_STARTS_AT_MINUTES,
   NotificationPrefsSchema,
   type Avatar,
   type Character,
@@ -78,6 +79,7 @@ function toSimState(r: Row): SimState {
     healthRisk: Number(r.health_risk),
     lowNeedsStreakDays: r.low_needs_streak_days,
     effects: r.effects ?? [],
+    debtDays: r.debt_days ?? 0,
   };
 }
 
@@ -137,7 +139,7 @@ export async function insertDraft(
 ): Promise<{ character: Character; lifeStory: LifeStory }> {
   const id = randomUUID();
   const status: Character["status"] = opts.activate ? "active" : "draft";
-  const startedAt = opts.activate ? now.toISOString() : null;
+  const startedAt = opts.activate ? lifeStart(now).toISOString() : null;
   const npcs = story.npcs.map((n) => ({ id: randomUUID(), ...n }));
 
   await q.query(
@@ -152,7 +154,7 @@ export async function insertDraft(
        SELECT x.id, $1::uuid, x.name, x.role, x.affinity, x.summary
        FROM jsonb_to_recordset($16::jsonb) AS x(id uuid, name text, role text, affinity int, summary text)
      ), s AS (
-       INSERT INTO sim_states (character_id, needs, money) VALUES ($1::uuid, $17::jsonb, $18)
+       INSERT INTO sim_states (character_id, needs, money, last_advanced_sim_minutes) VALUES ($1::uuid, $17::jsonb, $18, ${LIFE_STARTS_AT_MINUTES})
      ), u AS (
        UPDATE users SET active_character_id = $1::uuid WHERE id = $2::uuid AND $19::boolean
      )
@@ -263,6 +265,12 @@ export async function getSimState(q: Queryable, characterId: string): Promise<Si
   return rows[0] ? toSimState(rows[0]) : null;
 }
 
+/**
+ * When a life that starts "now" began: far enough back that its clock reads 07:30 on day 1.
+ * One game minute is one real second.
+ */
+const lifeStart = (now: Date) => new Date(now.getTime() - LIFE_STARTS_AT_MINUTES * 1000);
+
 /** Starts the simulation for a draft and makes it the user's active character. */
 export async function activateCharacter(q: Queryable, id: string, userId: string, now: Date): Promise<Character> {
   const rows = await q.query(
@@ -270,9 +278,11 @@ export async function activateCharacter(q: Queryable, id: string, userId: string
        UPDATE characters SET status = 'active', sim_started_at = $2::timestamptz WHERE id = $1::uuid RETURNING *
      ), u AS (
        UPDATE users SET active_character_id = $1::uuid WHERE id = $3::uuid
+     ), s AS (
+       UPDATE sim_states SET last_advanced_sim_minutes = ${LIFE_STARTS_AT_MINUTES} WHERE character_id = $1::uuid
      )
      SELECT * FROM c`,
-    [id, now.toISOString(), userId],
+    [id, lifeStart(now).toISOString(), userId],
   );
   return toCharacter(rows[0]!);
 }

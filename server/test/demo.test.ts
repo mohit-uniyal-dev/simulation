@@ -210,7 +210,7 @@ describe("devices and demo presets", () => {
       world.advance(10 * MIN);
       const now = NowResponseSchema.parse((await call("GET", `/characters/${character.id}/now`, device)).body);
       expect(now.ageYears).toBe(age);
-      expect(now.simMinutes).toBe(600);
+      expect(now.simMinutes).toBe(450 + 600);
       expect(now.currentActivity?.thoughts.length).toBeGreaterThan(0);
 
       if (previous) expect((await call("GET", `/characters/${previous}/now`, device)).status).toBe(404);

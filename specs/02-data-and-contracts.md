@@ -134,11 +134,26 @@ One row per provider call, including retries. `estimated` is true when token cou
 - **Status effects:** when a decision resolves, its `statusEffect` is stored with an end time of `days × 1440` game minutes from now. If the outcome names none, one is derived: health change of −15 or worse gives `bandaged` for 2 days; energy change of −20 or worse gives `exhausted` for 1 day; mood change of +15 or better gives `inspired` for 1 day; an affinity change of −15 or worse for a partner or friend gives `heartbroken` for 2 days. The first matching rule in that order wins. A decision that expires and is resolved by the character alone creates an effect by the same rules. Effects do not change needs or mortality.
 - `exhausted` is also reported in `/now` whenever energy is below 20, without being stored.
 
+### Start of a life
+- `LIFE_STARTS_AT_MINUTES = 450`. On activation `simStartedAt` is set 450 real seconds in the past and `lastAdvancedSimMinutes` to 450, so the clock reads 07:30 and the night before is never simulated.
+
+### Crossroads rules
+- `GenerateDayPlan` returns one decision (the schema allows at most two); the service keeps the first.
+- The plan's memory carries `recentChoices`: the option labels of every decision resolved in the last seven game days. The keyless provider never offers a dilemma with one of those labels; when its whole pool is on cooldown it takes the one faced longest ago. A real model is told the same.
+- Day 0: the decision is placed at 08:45 and has no high-risk option. Later days: 10:00 on even days, 18:30 on odd days.
+- **Emergency loan.** `SimState.debtDays` counts days that ended at or below zero. When it reaches 2 (and every third day after), the day's decision is replaced by the loan crossroads from `engine/loan.ts`: presenter is the family NPC, or a phone call when there is none; default option is to take it. Amounts before the money scale: loan 600, advance 360.
+
+### Need nudges
+- `POST /characters/:id/nudges { need }` → 201 `{ nudge, event, needs, money, statDeltas, readyAtSimMinutes }`. 400 when the need is 60 or more, the character is asleep or not active, or the same need was nudged in the last `NUDGE_COOLDOWN_MINUTES` (240).
+- The catalog is in the shared package (`nudges.ts`): energy (chai and a snack, or a free power nap), hunger (a proper meal, or the kitchen shelf), mood, health, social. It writes a `nudge_result` event of importance 1 and a `nudges` row.
+
 ### Money rules
 - **No hourly pay.** Activity rates no longer carry money.
 - **Block costs.** When a block ends, `blockCost(block, day) x moneyScale` is taken off the balance: `commute` 2.4-6; `eat` or `socialize` at `cafe_social` 2-7.2, at `restaurant_eat` or `bar_social` 10; `shopping` 10-16; everything else 0. The variation is a fixed function of the day and the block, so the engine stays deterministic. Prices are rounded to whole tens when the scale is 10 or more (rupees), otherwise to whole units.
 - **Payday.** At the end of every `GAME_DAYS_PER_MONTH` (30) game days, `monthlyBudget(profession, locale, age)` gives `{ pay, rent, payLabel, rentLabel }`. The net is applied and one `notable` event of importance 2 is written (so it is in the diary and its highlights but does not raise a catch-up alert), titled for example `Payday: ₹30,000 salary in, ₹10,000 rent and bills out`.
 - **Stage of life.** Pay is x1 under 35, x3 under 55, x2 after; rent x1, x1.8, x1.4, capped at 800 before the scale.
+- **Debt.** When the balance is at or below zero a block that would cost money costs nothing and applies mood -4 and energy -3 (and hunger -12 for a meal).
+- **Pension.** From `RETIREMENT_AGE` (60): pay is 40% of the profession's starting pay, clamped to 480-720 before the scale; costs are the starting rent plus 200, labelled "bills and medicines".
 - **Low cash.** `LocalePack.lowCash` (India 1500, Global 150). `GET /now` returns `lowCash` and `daysToPayday`.
 - **Tester control.** `POST /dev/characters/:id/money { money }` sets the balance; same gate as the time skip.
 
@@ -364,7 +379,7 @@ Profession data lives in the shared package (`professions.ts`) and is read by th
 
 Contract changes:
 - `POST /characters` takes `profession` (default `designer`). `startAgeYears` is now optional and defaults to the profession's starting age.
-- `POST /dev/demo-preset` takes `profession` (default `designer`). The `fresh` preset starts at the profession's age and balance; `midlife`, `late` and `twilight` keep their ages and balances and use the profession's later job titles.
+- `POST /dev/demo-preset` takes `profession` (default `designer`) and `gender` (`female` default, or `male`). The `fresh` preset starts at the profession's age and balance; `midlife`, `late` and `twilight` keep their ages and balances and use the profession's later job titles.
 - `GET /characters/:id/now` returns `profession`.
 - `GenerateLifeStory` and `GenerateDayPlan` inputs carry an optional `profession: { key, label, promptHook }`. A real model follows the hook. The first bank balance for a starting life always comes from the profession table.
 

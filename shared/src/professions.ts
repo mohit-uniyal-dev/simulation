@@ -1,3 +1,4 @@
+import { RETIREMENT_AGE } from "./constants";
 import { formatMoney, packFor } from "./locales";
 
 /**
@@ -169,6 +170,13 @@ export function monthlyBudget(key: string | null | undefined, localeCode: string
   const stage = STAGE.find((s) => ageYears < s.untilAge)!;
   // A student who has grown up is on a salary and pays rent like everyone else.
   const grown = stage.pay > 1 && info.key === "student";
+  if (ageYears >= RETIREMENT_AGE) {
+    // Retired: a modest pension (₹12,000-18,000 in India) against the bills and the medicines.
+    const working = info.key === "student" ? 1200 : info.monthlyPay;
+    const pension = Math.min(720, Math.max(480, Math.round(working * 0.4)));
+    const costs = Math.min(RENT_CAP, Math.round((info.key === "student" ? 400 : info.monthlyRent) + 200));
+    return { pay: pension * scale, rent: costs * scale, payLabel: "pension", rentLabel: "bills and medicines" };
+  }
   return {
     pay: Math.round(info.monthlyPay * stage.pay * (grown ? 6 : 1)) * scale,
     rent: Math.min(RENT_CAP, Math.round(info.monthlyRent * stage.rent * (grown ? 4 : 1))) * scale,

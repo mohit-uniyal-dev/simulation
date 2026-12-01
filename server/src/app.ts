@@ -28,6 +28,8 @@ import {
   RecapResponseSchema,
   RerollResponseSchema,
   SessionResponseSchema,
+  CreateNudgeRequestSchema,
+  CreateNudgeResponseSchema,
   SetMoneyRequestSchema,
   TimeTravelRequestSchema,
   TimelineQuerySchema,
@@ -62,7 +64,7 @@ export interface AppDeps {
 }
 
 /** Ready-made characters for the demo. Each starts at a different stage of the same life, in the chosen country. */
-function demoPreset(preset: DemoPreset, locale: string, profession: Profession): { name: string; gender: string; startAgeYears: number; traits: Traits; avatar: Avatar } {
+function demoPreset(preset: DemoPreset, locale: string, profession: Profession, gender: "female" | "male"): { name: string; gender: string; startAgeYears: number; traits: Traits; avatar: Avatar } {
   const pack = packFor(locale);
   const traits: Traits = {
     temperament: 3,
@@ -76,7 +78,10 @@ function demoPreset(preset: DemoPreset, locale: string, profession: Profession):
   };
   // Every ready-made life is a different person: the name, and with it the gender and look,
   // changes with both the stage of life and the profession.
-  const names = [...pack.onboarding.nameSuggestions, ...(pack.code === "IN" ? ["Kavya", "Aarav"] : ["Nina", "Omar"])];
+  const names = {
+    IN: { female: ["Ananya", "Meera", "Kavya", "Isha", "Diya", "Asha"], male: ["Rohan", "Kabir", "Aarav", "Arjun", "Dev", "Nikhil"] },
+    GLOBAL: { female: ["Maya", "Noor", "Ana", "Nina", "Sara", "Lila"], male: ["Leo", "Omar", "Tom", "Marco", "Ben", "Noah"] },
+  }[pack.code === "IN" ? "IN" : "GLOBAL"][gender];
   const turn = { designer: 0, construction: 1, teacher: 2, scientist: 3, student: 4, doctor: 5 }[profession];
   const name = names[(["fresh", "midlife", "late", "twilight"].indexOf(preset) + turn) % names.length]!;
   const look = presentationForName(name);
@@ -340,6 +345,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { ok: true };
   });
 
+  // One small thing done right now for a need that is running low.
+  app.post<IdParams>("/characters/:id/nudges", async (req, reply) => {
+    const body = CreateNudgeRequestSchema.parse(req.body);
+    const done = await service.nudge(characterId(req.params.id), body.need, await currentUserId());
+    return reply.status(201).send(CreateNudgeResponseSchema.parse(done));
+  });
+
   // Ends the current life early. The story is kept; the player goes back to start a new one.
   app.post<IdParams>("/characters/:id/abandon", async (req) => {
     const character = await ownedCharacter(req.params.id);
@@ -369,7 +381,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     // Replaces this device's current life with a ready-made one at the chosen stage.
     app.post("/dev/demo-preset", async (req, reply) => {
       const body = DemoPresetRequestSchema.parse(req.body);
-      const preset = demoPreset(body.preset, body.locale, body.profession);
+      const preset = demoPreset(body.preset, body.locale, body.profession, body.gender);
       const user = await currentUser();
       const name = body.name ?? preset.name;
       const gender = preset.gender;

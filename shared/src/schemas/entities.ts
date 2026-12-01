@@ -236,6 +236,8 @@ export const SimStateSchema = z.object({
   healthRisk: z.number().min(0).max(1),
   lowNeedsStreakDays: z.number().int().min(0),
   effects: z.array(StatusEffectSchema).default([]),
+  /** Days in a row that ended with nothing in the bank. */
+  debtDays: z.number().int().min(0).default(0),
 });
 
 // ---------- DayPlan ----------

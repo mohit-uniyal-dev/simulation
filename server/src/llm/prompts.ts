@@ -55,6 +55,8 @@ The user message is JSON: the character's facts, traits (1-5), age, the day numb
 
 If the message includes "profession", build the working hours, places, captions and dilemmas around that profession as its "promptHook" describes.
 
+Offer at most one decision in a day, and never a dilemma whose chosen option appears in memory.recentChoices: those were faced in the last week.
+
 Plan a believable day that follows from the facts, the current state and the recent memories. Vary it from an ordinary weekday when the story calls for it. If a need is low, the day should address it.
 
 ${JSON_ONLY}
@@ -70,7 +72,7 @@ Shape:
     { "atMin": integer 0-1439, "title": string, "importance": integer 1-5,
       "statDeltas": { "energy"?: number, "hunger"?: number, "mood"?: number, "health"?: number, "social"?: number, "money"?: number } }
   ],
-  "decisions": [                   // exactly 2 or 3 crossroads for the player
+  "decisions": [                   // exactly 1 crossroads for the player
     { "atMin": integer 0-1439, "expiresAfterMin": integer 60-1440, "prompt": string,
       "options": [ { "id": "a", "label": string, "risk": "low"|"medium"|"high", "hint": string } ],  // 2-3 options
       "defaultOptionId": string }  // what the character would do unprompted, given their traits

@@ -13,6 +13,7 @@ import {
   type Presenter,
   type Profession,
 } from "@sim/shared";
+import { isLoanDecision, loanOutcome } from "../engine/loan";
 import { seededRng } from "../engine/rng";
 import { GLOBAL_PACK } from "./packs/global";
 import { INDIA_PACK } from "./packs/india";
@@ -179,7 +180,7 @@ export function dayPlan(
     ageYears: number;
     simDay: number;
     npcs: { id: string; name: string }[];
-    memory?: { days?: string[] };
+    memory?: { days?: string[]; recentChoices?: string[] };
     profession?: { key: string } | null;
   },
 ): AiOutput<"GenerateDayPlan"> {
@@ -193,11 +194,20 @@ export function dayPlan(
   const event = notable[simDay % notable.length]!;
 
   // Do not bring back a dilemma the character faced in the last few days.
-  const recent = input.memory?.days ?? [];
+  // One crossroads a day, and never one the character has faced in the last week: the
+  // rotation moves on a place each day and skips anything in their recent memory.
+  const recent = [...(input.memory?.days ?? []), ...(input.memory?.recentChoices ?? [])];
   const seenRecently = (c: Crossroad) => c.options.some((o) => recent.some((line) => line.includes(o.label)));
   const order = crossroads.map((_, i) => crossroads[(simDay + i) % crossroads.length]!);
   const fresh = order.filter((c) => !seenRecently(c));
-  const chosen = [...fresh, ...order.filter((c) => !fresh.includes(c))].slice(0, 2);
+  // The first morning starts with something light: nothing high-risk in the opening hour.
+  const gentle = (c: Crossroad) => c.options.every((o) => o.risk !== "high");
+  // If the whole pool is on cooldown, take the one faced longest ago (memory runs oldest to newest).
+  const lastSeen = (c: Crossroad) => Math.max(...c.options.map((o) => recent.reduce((last, line, i) => (line.includes(o.label) ? i : last), -1)));
+  const pool = fresh.length ? fresh : [...order].sort((a, b) => lastSeen(a) - lastSeen(b));
+  const todays = (simDay === 0 ? pool.find(gentle) : undefined) ?? pool[0]!;
+  // Day one: about an hour after waking. After that, mornings and evenings in turn.
+  const atMin = simDay === 0 ? 525 : simDay % 2 === 0 ? 600 : 1110;
 
   const asPlanned = (c: Crossroad, atMin: number): AiOutput<"GenerateDayPlan">["decisions"][number] => {
     const npcId = npcIds.get(c.presenter);
@@ -237,7 +247,7 @@ export function dayPlan(
         text: event.text(name, track),
       },
     ],
-    decisions: [asPlanned(chosen[0]!, 600), asPlanned(chosen[1]!, 1110)],
+    decisions: [asPlanned(todays, atMin)],
   };
 }
 
@@ -279,7 +289,7 @@ export function resolveDecision(
   input: WithLocale & {
     name?: string;
     state: { needs: { energy: number }; money: number };
-    npcs?: { id: string; name: string }[];
+    npcs?: { id: string; name: string; role?: string }[];
     decision: { prompt: string; options: DecisionOption[] };
     chosenOptionId: string;
   },
@@ -289,6 +299,11 @@ export function resolveDecision(
   const npcIds = new Map((input.npcs ?? []).map((n) => [n.name, n.id]));
   // MOCK_HIGH_RISK=fatal makes every high-risk choice end the life, for demo walkthroughs and tests.
   const forcedFatal = process.env.MOCK_HIGH_RISK === "fatal" && option.risk === "high";
+
+  if (isLoanDecision(input.decision.options)) {
+    const family = (input.npcs ?? []).find((n) => n.role === "family") ?? null;
+    return loanOutcome(option.id, name, input.locale?.code, family);
+  }
 
   const authored = BY_OPTIONS.get(optionsKey(input.decision.options))?.outcomes[option.id];
   if (!authored) return genericOutcome(name, option, forcedFatal, packFor(input.locale?.code).moneyScale);

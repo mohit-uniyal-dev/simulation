@@ -3,6 +3,8 @@ import type {
   CharacterResponse,
   ChooseDecisionResponse,
   CreateCharacterRequest,
+  CreateNudgeResponse,
+  NeedKey,
   DemoPreset,
   HealthResponse,
   LifeStory,
@@ -87,8 +89,8 @@ export const api = {
   health: () => request<HealthResponse>("GET", "/health"),
   session: () => request<{ token: string; user: User }>("POST", "/auth/session"),
   /** Demo servers only: replaces this device's life with a ready-made one. */
-  demoPreset: (preset: DemoPreset, locale: string, profession: Profession) =>
-    request<CharacterDraftResponse>("POST", "/dev/demo-preset", { preset, locale, profession }),
+  demoPreset: (preset: DemoPreset, locale: string, profession: Profession, gender: "female" | "male") =>
+    request<CharacterDraftResponse>("POST", "/dev/demo-preset", { preset, locale, profession, gender }),
   createCharacter: (body: Omit<CreateCharacterRequest, "startAgeYears"> & { startAgeYears?: number }) =>
     request<CharacterDraftResponse>("POST", "/characters", body),
   character: (id: string) => request<CharacterDraftResponse>("GET", `/characters/${id}`),
@@ -110,6 +112,8 @@ export const api = {
   /** Full-version hook: lets the server reach this device with push notifications. */
   registerPushToken: (token: string, platform: "ios" | "android" | "web") =>
     request<{ ok: boolean }>("POST", "/devices/push-token", { token, platform }),
+  /** One small thing done right now for a need that is running low. */
+  nudge: (id: string, need: NeedKey) => request<CreateNudgeResponse>("POST", `/characters/${id}/nudges`, { need }),
   /** Ends this life early; the device is then free to start a new one. */
   abandon: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/abandon`),
   pause: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/pause`),

@@ -22,6 +22,7 @@ interface Props {
 export function DemoPresets({ onStarted }: Props) {
   const [locale, setLocale] = useState(DEFAULT_LOCALE);
   const [profession, setProfession] = useState<Profession>(DEFAULT_PROFESSION);
+  const [gender, setGender] = useState<"female" | "male">("female");
   const [busy, setBusy] = useState<DemoPreset | null>(null);
   const info = PROFESSION_INFO[profession];
   const money = professionMoney(profession, locale);
@@ -31,7 +32,7 @@ export function DemoPresets({ onStarted }: Props) {
     setBusy(preset);
     setError("");
     try {
-      onStarted(await api.demoPreset(preset, locale, profession));
+      onStarted(await api.demoPreset(preset, locale, profession, gender));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start that life.");
       setBusy(null);
@@ -40,6 +41,11 @@ export function DemoPresets({ onStarted }: Props) {
 
   return (
     <View style={{ gap: space.sm }}>
+      <View style={styles.toggle}>
+        <Text style={styles.toggleLabel}>Play as</Text>
+        <Chip testID="quick-gender-female" label="Female" selected={gender === "female"} onPress={() => setGender("female")} />
+        <Chip testID="quick-gender-male" label="Male" selected={gender === "male"} onPress={() => setGender("male")} />
+      </View>
       <View style={styles.toggle}>
         <Text style={styles.toggleLabel}>Set in</Text>
         {LOCALE_CHOICES.map((c) => (
@@ -114,7 +120,7 @@ export function DemoPresetsModal({ onStarted, onClose }: Props & { onClose: () =
 
 const styles = StyleSheet.create({
   toggle: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: 2 },
-  toggleLabel: { fontSize: 13, fontFamily: fonts.bodyMedium, color: colors.muted },
+  toggleLabel: { fontSize: 13, fontFamily: fonts.bodyMedium, color: colors.muted, width: 48 },
   jobs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   job: { flexBasis: "30%", flexGrow: 1, alignItems: "center", gap: 3, paddingVertical: 9, paddingHorizontal: 4, borderRadius: radius.sm, backgroundColor: colors.primarySoft },
   jobSelected: { backgroundColor: colors.primary },

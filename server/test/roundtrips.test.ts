@@ -110,7 +110,7 @@ describe("database round trips per request", () => {
     advance(1 * MIN);
     const res = await measure("GET", `/characters/${id}/now`);
     expect(res.status).toBe(200);
-    expect(res.body.simMinutes).toBe(660);
+    expect(res.body.simMinutes).toBe(450 + 660); // lives start at 07:30
     expect(res.waves).toBeLessThanOrEqual(4); // load, engine reads, one write, decisions + recap
   });
 

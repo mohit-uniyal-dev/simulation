@@ -3,6 +3,10 @@ export const REAL_MS_PER_SIM_MINUTE = 1000;
 export const SIM_MINUTES_PER_DAY = 1440;
 /** One game year is 25 game days (10 real hours): age 22 to 80 takes about 24 real days. */
 export const GAME_DAYS_PER_YEAR = 25;
+/** A new life begins awake, at 07:30 on its first morning, not asleep at midnight. */
+export const LIFE_STARTS_AT_MINUTES = 450;
+/** From this age the monthly pay is a pension. */
+export const RETIREMENT_AGE = 60;
 /** Payday and rent come round every this many game days (12 real hours). */
 export const GAME_DAYS_PER_MONTH = 30;
 export const DEFAULT_START_AGE_YEARS = 22;

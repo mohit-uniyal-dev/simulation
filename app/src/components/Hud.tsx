@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { formatMoney, formatSimClock, type NotificationEvent, type StatusEffect } from "@sim/shared";
+import { NUDGE_BELOW, formatMoney, formatSimClock, nudgeFor, nudgeSummary, type NeedKey, type NotificationEvent, type StatusEffect } from "@sim/shared";
 import { NATIVE, usePulse } from "../anim";
 import { Icon, type IconName } from "../art/Icons";
 import { colors, fonts, needColor, radius, space } from "../theme";
@@ -213,20 +213,101 @@ const NEEDS: { key: "energy" | "hunger" | "mood" | "health" | "social"; name: st
   { key: "social", name: "Social", icon: "social" },
 ];
 
-export function NeedRings({ needs, bursts }: { needs: Record<string, number>; bursts: (key: string) => Burst | undefined }) {
-  const [showing, setShowing] = useState<string | null>(null);
+interface NeedRingsProps {
+  needs: Record<string, number>;
+  bursts: (key: string) => Burst | undefined;
+  locale: string;
+  money: number;
+  simMinutes: number;
+  asleep: boolean;
+  /** Game minute from which each need can be nudged again. */
+  nudgeReadyAt: Record<string, number>;
+  /** Does the nudge. Rejects with a message to show when it cannot be done. */
+  onNudge: (need: NeedKey) => Promise<void>;
+}
+
+/**
+ * The five needs. Tapping a ring names it. Tapping one that has dipped below the line
+ * offers a nudge: one small thing to do about it, right now.
+ */
+export function NeedRings({ needs, bursts, locale, money, simMinutes, asleep, nudgeReadyAt, onNudge }: NeedRingsProps) {
+  const [showing, setShowing] = useState<NeedKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
-  const show = (key: string) => {
-    setShowing(key);
+  const hideLater = (ms: number) => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setShowing(null), 2000);
+    timer.current = setTimeout(() => setShowing(null), ms);
   };
+  const show = (key: NeedKey) => {
+    setError("");
+    const low = (needs[key] ?? 0) < NUDGE_BELOW;
+    // A second tap on the same low ring puts the offer away.
+    if (low && showing === key) {
+      setShowing(null);
+      return;
+    }
+    setShowing(key);
+    if (low) {
+      if (timer.current) clearTimeout(timer.current);
+    } else hideLater(2000);
+  };
+
+  const offerFor = showing && (needs[showing] ?? 0) < NUDGE_BELOW ? showing : null;
+  const option = offerFor ? nudgeFor(offerFor, money, locale) : null;
+  const wait = offerFor ? (nudgeReadyAt[offerFor] ?? 0) - simMinutes : 0;
+
+  async function nudge() {
+    if (!offerFor) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onNudge(offerFor);
+      setShowing(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not do that just now.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <View style={styles.rings} testID="need-rings">
-      {NEEDS.map((n) => (
-        <NeedRing key={n.key} name={n.name} icon={n.icon} value={needs[n.key] ?? 0} burst={bursts(n.key)} showing={showing === n.key} onPress={() => show(n.key)} />
-      ))}
+    <View>
+      {option && offerFor && (
+        <View style={styles.nudge} testID="nudge-card">
+          <View style={{ flex: 1 }}>
+            <Text style={styles.nudgeLabel}>{option.label}</Text>
+            <Text style={styles.nudgeGain} testID="nudge-summary">
+              {error || (asleep ? "Not while they are asleep." : wait > 0 ? `Just did that. Again in ${timeLeft(wait)}.` : nudgeSummary(option, locale))}
+            </Text>
+          </View>
+          <Pressable
+            testID="nudge-button"
+            accessibilityRole="button"
+            accessibilityLabel={option.label}
+            disabled={busy || asleep || wait > 0}
+            onPress={nudge}
+            hitSlop={6}
+            style={({ pressed }) => [styles.nudgeButton, pressed && styles.nudgePressed, (busy || asleep || wait > 0) && { opacity: 0.4 }]}
+          >
+            <Text style={styles.nudgeButtonText}>{busy ? "…" : "Do it"}</Text>
+          </Pressable>
+        </View>
+      )}
+      <View style={styles.rings} testID="need-rings">
+        {NEEDS.map((n) => (
+          <NeedRing
+            key={n.key}
+            name={n.name}
+            icon={n.icon}
+            value={needs[n.key] ?? 0}
+            burst={bursts(n.key)}
+            showing={showing === n.key && offerFor !== n.key}
+            onPress={() => show(n.key)}
+          />
+        ))}
+      </View>
     </View>
   );
 }
@@ -261,6 +342,12 @@ const styles = StyleSheet.create({
   listRowTitle: { fontSize: 14, fontFamily: fonts.bodyMedium, color: colors.ink },
   listRowBody: { fontSize: 13, fontFamily: fonts.body, color: colors.muted, lineHeight: 18 },
   rings: { flexDirection: "row", justifyContent: "center", gap: 12 },
+  nudge: { position: "absolute", left: space.md, right: space.md, bottom: RING + 22, flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: "#FFFFFF", borderRadius: radius.md, paddingVertical: 10, paddingHorizontal: space.md, borderWidth: 2, borderColor: colors.primary, zIndex: 30 },
+  nudgeLabel: { fontSize: 15, fontFamily: fonts.bodyMedium, color: colors.ink },
+  nudgeGain: { fontSize: 13, fontFamily: fonts.body, color: colors.muted, fontVariant: ["tabular-nums"], marginTop: 1 },
+  nudgeButton: { minHeight: 44, minWidth: 76, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", borderBottomWidth: 3, borderBottomColor: colors.primaryDark },
+  nudgePressed: { borderBottomWidth: 1, transform: [{ translateY: 2 }] },
+  nudgeButtonText: { fontSize: 15, fontFamily: fonts.display, color: "#FFFFFF" },
   ringWrap: { alignItems: "center" },
   ring: { width: RING + 8, height: RING + 8, borderRadius: (RING + 8) / 2, backgroundColor: colors.inkDeep, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.glassLine },
   ringIcon: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },

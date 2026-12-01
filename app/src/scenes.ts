@@ -1,7 +1,8 @@
 import { SCENE_KEYS } from "@sim/shared";
 
 export type SceneKey = (typeof SCENE_KEYS)[number];
-export type Pose = "standing" | "sitting" | "sleeping" | "walking" | "exercising";
+export type Pose = "standing" | "sitting" | "working" | "eating" | "sleeping" | "walking" | "exercising";
+export type Ambient = "dust" | "steam" | "leaves" | "notes" | "bubbles";
 
 export interface SceneProp {
   emoji: string;
@@ -18,10 +19,18 @@ export interface SceneDef {
   floor: string;
   outdoors: boolean;
   props: SceneProp[];
+  /** Indoor scenes: a window onto the sky. Position is a percentage of the card (centre x, top). */
+  window?: { left: number; top: number }; // keep to the left: the thought bubble uses the right
+  /** A light that glows after dark. Positioned like a prop. */
+  lamp?: { left: number; bottom: number };
+  /** Drifting particles, and for steam the horizontal position they rise from. */
+  ambient?: { kind: Ambient; left?: number };
 }
 
 /**
- * Placeholder art: each scene is composed from two colour bands and a few props.
+ * Placeholder art: each scene is composed from a backdrop, a floor, a few props,
+ * and optional living details (a window onto the sky, a night light, ambient particles).
+ * Outdoor scenes use the full time-of-day sky as their backdrop.
  * Replacing a scene with an illustration only needs a change here.
  */
 export const SCENES: Record<SceneKey, SceneDef> = {
@@ -32,9 +41,11 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     outdoors: false,
     props: [
       { emoji: "🛏️", left: 50, bottom: 0, size: 86 },
-      { emoji: "🪟", left: 12, bottom: 42, size: 44 },
       { emoji: "🕯️", left: 84, bottom: 6, size: 26 },
     ],
+    window: { left: 14, top: 26 },
+    lamp: { left: 84, bottom: 14 },
+    ambient: { kind: "dust" },
   },
   home_kitchen_eat: {
     label: "Kitchen",
@@ -44,8 +55,10 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     props: [
       { emoji: "🍳", left: 16, bottom: 30, size: 34 },
       { emoji: "🍽️", left: 66, bottom: 2, size: 40 },
-      { emoji: "🪴", left: 88, bottom: 34, size: 30 },
     ],
+    window: { left: 14, top: 14 },
+    lamp: { left: 50, bottom: 92 },
+    ambient: { kind: "steam", left: 16 },
   },
   home_living_leisure: {
     label: "Living room",
@@ -55,8 +68,11 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     props: [
       { emoji: "🛋️", left: 54, bottom: 0, size: 84 },
       { emoji: "📺", left: 12, bottom: 20, size: 44 },
-      { emoji: "🖼️", left: 82, bottom: 46, size: 32 },
+      { emoji: "🕯️", left: 90, bottom: 4, size: 24 },
     ],
+    window: { left: 14, top: 18 },
+    lamp: { left: 90, bottom: 12 },
+    ambient: { kind: "dust" },
   },
   home_bathroom_hygiene: {
     label: "Bathroom",
@@ -68,6 +84,8 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "🪞", left: 78, bottom: 40, size: 40 },
       { emoji: "🧼", left: 66, bottom: 2, size: 24 },
     ],
+    lamp: { left: 78, bottom: 78 },
+    ambient: { kind: "bubbles" },
   },
   home_chores: {
     label: "At home",
@@ -77,8 +95,10 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     props: [
       { emoji: "🧺", left: 18, bottom: 0, size: 48 },
       { emoji: "🧹", left: 80, bottom: 2, size: 52 },
-      { emoji: "🪟", left: 50, bottom: 44, size: 40 },
     ],
+    window: { left: 14, top: 18 },
+    lamp: { left: 30, bottom: 92 },
+    ambient: { kind: "dust" },
   },
   office_desk_work: {
     label: "At work",
@@ -91,6 +111,9 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "☕", left: 78, bottom: 16, size: 22 },
       { emoji: "🕘", left: 86, bottom: 52, size: 28 },
     ],
+    window: { left: 14, top: 18 },
+    lamp: { left: 60, bottom: 30 },
+    ambient: { kind: "dust" },
   },
   commute_transit: {
     label: "On the way",
@@ -102,6 +125,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "🏢", left: 82, bottom: 8, size: 64 },
       { emoji: "🚏", left: 62, bottom: 0, size: 40 },
     ],
+    lamp: { left: 62, bottom: 36 },
   },
   gym_workout: {
     label: "Gym",
@@ -113,6 +137,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "💧", left: 84, bottom: 4, size: 24 },
       { emoji: "🪞", left: 70, bottom: 36, size: 44 },
     ],
+    lamp: { left: 50, bottom: 94 },
   },
   cafe_social: {
     label: "Cafe",
@@ -123,8 +148,10 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "☕", left: 62, bottom: 12, size: 34 },
       { emoji: "🥐", left: 76, bottom: 10, size: 26 },
       { emoji: "🪴", left: 10, bottom: 2, size: 48 },
-      { emoji: "💬", left: 72, bottom: 54, size: 30 },
     ],
+    window: { left: 14, top: 18 },
+    lamp: { left: 84, bottom: 80 },
+    ambient: { kind: "steam", left: 62 },
   },
   bar_social: {
     label: "Bar",
@@ -136,6 +163,8 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "🎶", left: 20, bottom: 50, size: 30 },
       { emoji: "💡", left: 82, bottom: 58, size: 28 },
     ],
+    lamp: { left: 82, bottom: 62 },
+    ambient: { kind: "notes" },
   },
   park_walk: {
     label: "Park",
@@ -148,6 +177,7 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "🪑", left: 66, bottom: 0, size: 38 },
       { emoji: "🐦", left: 58, bottom: 60, size: 20 },
     ],
+    ambient: { kind: "leaves" },
   },
   restaurant_eat: {
     label: "Restaurant",
@@ -157,8 +187,10 @@ export const SCENES: Record<SceneKey, SceneDef> = {
     props: [
       { emoji: "🍝", left: 64, bottom: 10, size: 38 },
       { emoji: "🕯️", left: 78, bottom: 12, size: 24 },
-      { emoji: "🖼️", left: 16, bottom: 46, size: 34 },
     ],
+    window: { left: 16, top: 20 },
+    lamp: { left: 78, bottom: 20 },
+    ambient: { kind: "steam", left: 64 },
   },
   shop_groceries: {
     label: "Shop",
@@ -171,6 +203,8 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "🍞", left: 28, bottom: 30, size: 30 },
       { emoji: "🧀", left: 86, bottom: 34, size: 26 },
     ],
+    lamp: { left: 50, bottom: 94 },
+    ambient: { kind: "dust" },
   },
   library_study: {
     label: "Library",
@@ -182,6 +216,9 @@ export const SCENES: Record<SceneKey, SceneDef> = {
       { emoji: "📖", left: 64, bottom: 12, size: 32 },
       { emoji: "💡", left: 84, bottom: 50, size: 26 },
     ],
+    window: { left: 14, top: 14 },
+    lamp: { left: 84, bottom: 54 },
+    ambient: { kind: "dust" },
   },
 };
 
@@ -196,8 +233,10 @@ export function poseFor(activityType: string | null | undefined): Pose {
     case "sleep":
       return "sleeping";
     case "eat":
+      return "eating";
     case "work":
     case "study":
+      return "working";
     case "rest":
       return "sitting";
     case "commute":
@@ -208,24 +247,6 @@ export function poseFor(activityType: string | null | undefined): Pose {
     default:
       return "standing";
   }
-}
-
-export interface DayTint {
-  color: string;
-  opacity: number;
-  label: string;
-  /** Shown in the sky of outdoor scenes. */
-  sky: string;
-}
-
-/** Colour wash for the time of day, from the minute within the game day. */
-export function tintFor(minuteOfDay: number): DayTint {
-  const hour = minuteOfDay / 60;
-  if (hour < 5 || hour >= 21.5) return { color: "#0D1440", opacity: 0.5, label: "Night", sky: "🌙" };
-  if (hour < 7) return { color: "#F29E6B", opacity: 0.22, label: "Dawn", sky: "🌅" };
-  if (hour < 17.5) return { color: "#FFFFFF", opacity: 0, label: "Day", sky: "☀️" };
-  if (hour < 19.5) return { color: "#F0803C", opacity: 0.22, label: "Dusk", sky: "🌇" };
-  return { color: "#1E2A6B", opacity: 0.32, label: "Evening", sky: "🌙" };
 }
 
 export const ACTIVITY_ICON: Record<string, string> = {

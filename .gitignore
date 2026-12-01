@@ -9,3 +9,6 @@ web-build/
 coverage/
 .pglite/
 *.tsbuildinfo
+
+# E2E walkthrough output
+e2e/screenshots/

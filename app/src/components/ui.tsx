@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { NATIVE } from "../anim";
 import { colors, needColor, radius, space } from "../theme";
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
@@ -94,17 +95,70 @@ export function Scale({ title, low, high, value, onChange }: { title: string; lo
   );
 }
 
-export function NeedBar({ label, icon, value }: { label: string; icon: string; value: number }) {
+/** A change to show as a floating badge. A new `id` replays the animation. */
+export interface Burst {
+  id: number;
+  value: number;
+}
+
+/** A "+6" or "−10" badge that pops, floats up and fades out. */
+export function FloatingDelta({ burst }: { burst?: Burst }) {
+  const float = useRef(new Animated.Value(1)).current;
+  const id = burst?.id;
+  useEffect(() => {
+    if (id === undefined) return;
+    float.setValue(0);
+    Animated.timing(float, { toValue: 1, duration: 2400, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
+  }, [float, id]);
+
+  const value = Math.round(burst?.value ?? 0);
+  if (!burst || value === 0) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.delta,
+        {
+          opacity: float.interpolate({ inputRange: [0, 0.1, 0.7, 1], outputRange: [0, 1, 1, 0] }),
+          transform: [
+            { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [4, -26] }) },
+            { scale: float.interpolate({ inputRange: [0, 0.12, 0.25, 1], outputRange: [0.6, 1.25, 1, 1] }) },
+          ],
+        },
+      ]}
+    >
+      <Text testID="delta-badge" style={[styles.deltaText, value > 0 ? styles.deltaUp : styles.deltaDown]}>
+        {value > 0 ? "+" : "−"}
+        {Math.abs(value).toLocaleString()}
+      </Text>
+    </Animated.View>
+  );
+}
+
+/** A 0-100 bar whose fill glides to each new value. */
+export function NeedBar({ label, icon, value, burst }: { label: string; icon: string; value: number; burst?: Burst }) {
   const pct = Math.max(0, Math.min(100, value));
+  const fill = useRef(new Animated.Value(pct)).current;
+  useEffect(() => {
+    // Width is a layout property, so this one cannot use the native driver.
+    Animated.timing(fill, { toValue: pct, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [fill, pct]);
+
   return (
     <View style={styles.need} accessibilityLabel={`${label} ${Math.round(pct)} of 100`}>
       <Text style={styles.needLabel}>
         {icon} {label}
       </Text>
       <View style={styles.needTrack}>
-        <View style={[styles.needFill, { width: `${pct}%`, backgroundColor: needColor(pct) }]} />
+        <Animated.View
+          style={[
+            styles.needFill,
+            { width: fill.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }), backgroundColor: needColor(pct) },
+          ]}
+        />
       </View>
       <Text style={styles.needValue}>{Math.round(pct)}</Text>
+      <FloatingDelta burst={burst} />
     </View>
   );
 }
@@ -140,5 +194,9 @@ const styles = StyleSheet.create({
   needTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.line, overflow: "hidden" },
   needFill: { height: 10, borderRadius: 5 },
   needValue: { width: 28, textAlign: "right", fontSize: 12, color: colors.muted, fontVariant: ["tabular-nums"] },
+  delta: { position: "absolute", right: 34, top: -8 },
+  deltaText: { fontSize: 13, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: "hidden" },
+  deltaUp: { color: "#FFFFFF", backgroundColor: colors.good },
+  deltaDown: { color: "#FFFFFF", backgroundColor: colors.danger },
   error: { color: colors.danger, fontSize: 13, marginTop: space.sm },
 });

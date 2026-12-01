@@ -12,9 +12,11 @@
     "migrate": "npm run migrate -w server",
     "test": "vitest run",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w app",
-    "dev:web": "npm run web -w app"
+    "dev:web": "npm run web -w app",
+    "test:e2e": "node e2e/walkthrough.cjs"
   },
   "devDependencies": {
+    "puppeteer-core": "^25.19.0",
     "vitest": "^3.2.0"
   }
 }

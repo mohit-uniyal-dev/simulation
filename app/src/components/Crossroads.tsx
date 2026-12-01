@@ -11,8 +11,8 @@ interface Props {
   simMinutes: number;
   characterName: string;
   onClose: () => void;
-  /** Called after a choice has been resolved and its outcome dismissed. */
-  onResolved: () => void;
+  /** Called when the sheet closes after a choice (or after it turned out to be too late). */
+  onResolved: (outcome: ChooseDecisionResponse | null) => void;
 }
 
 const RISK: Record<DecisionOption["risk"], { label: string; fg: string; bg: string }> = {
@@ -70,7 +70,7 @@ export function Crossroads({ decision, simMinutes, characterName, onClose, onRes
     : [];
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={outcome ? onResolved : onClose}>
+    <Modal visible transparent animationType="fade" onRequestClose={outcome ? () => onResolved(outcome) : onClose}>
       <View style={styles.backdrop}>
         <View style={styles.sheet} testID="crossroads">
           <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md }}>
@@ -98,7 +98,7 @@ export function Crossroads({ decision, simMinutes, characterName, onClose, onRes
                     {characterName} did not survive this.
                   </Text>
                 )}
-                <Button testID="consequence-continue" label="Continue" onPress={onResolved} />
+                <Button testID="consequence-continue" label="Continue" onPress={() => onResolved(outcome)} />
               </View>
             ) : (
               <>
@@ -138,7 +138,7 @@ export function Crossroads({ decision, simMinutes, characterName, onClose, onRes
                   );
                 })}
                 <ErrorText>{error}</ErrorText>
-                <Button variant="ghost" label={expired || error ? "Close" : "Decide later"} onPress={error ? onResolved : onClose} disabled={busy !== null} />
+                <Button variant="ghost" label={expired || error ? "Close" : "Decide later"} onPress={error ? () => onResolved(null) : onClose} disabled={busy !== null} />
               </>
             )}
           </ScrollView>

@@ -10,6 +10,7 @@ import {
   type NowResponse,
   type RecapResponse,
   type SimEvent,
+  type StatDeltas,
 } from "@sim/shared";
 import { api } from "../api";
 import { Crossroads, countdown } from "../components/Crossroads";
@@ -17,7 +18,7 @@ import { DevBar } from "../components/DevBar";
 import { RecapModal } from "../components/RecapModal";
 import { SceneCard } from "../components/SceneCard";
 import { Timeline } from "../components/Timeline";
-import { Button, Card, ErrorText, NeedBar, SectionTitle } from "../components/ui";
+import { Button, Card, ErrorText, FloatingDelta, NeedBar, SectionTitle, type Burst } from "../components/ui";
 import { ACTIVITY_LABEL } from "../scenes";
 import { colors, radius, space } from "../theme";
 import { Obituary } from "./Obituary";
@@ -44,6 +45,10 @@ export function Live({ character, onNewLife }: Props) {
   const [error, setError] = useState("");
   const [recap, setRecap] = useState<RecapResponse | null>(null);
   const [activeDecision, setActiveDecision] = useState<Decision | null>(null);
+  // The stat changes from the latest decision, shown as floating badges on the bars.
+  const [changes, setChanges] = useState<{ id: number; deltas: StatDeltas } | null>(null);
+  const burst = (key: keyof StatDeltas): Burst | undefined =>
+    changes && changes.deltas[key] ? { id: changes.id, value: changes.deltas[key]! } : undefined;
   const [, setTick] = useState(0);
   const fetchedAt = useRef(0);
   const inFlight = useRef(false);
@@ -175,6 +180,7 @@ export function Live({ character, onNewLife }: Props) {
             activityType={activity?.type ?? null}
             minuteOfDay={minuteOfDay(simMinutes)}
             avatar={character.avatar}
+            needs={now.needs}
             caption={caption}
             paused={now.status === "paused"}
           />
@@ -206,15 +212,18 @@ export function Live({ character, onNewLife }: Props) {
         <Card>
           <View style={styles.statsHeader}>
             <SectionTitle>How they are doing</SectionTitle>
-            <Text style={styles.money} testID="money">
-              💰 {now.money.toLocaleString()}
-            </Text>
+            <View>
+              <Text style={styles.money} testID="money">
+                💰 {now.money.toLocaleString()}
+              </Text>
+              <FloatingDelta burst={burst("money")} />
+            </View>
           </View>
-          <NeedBar label="Energy" icon="⚡" value={now.needs.energy} />
-          <NeedBar label="Hunger" icon="🍞" value={now.needs.hunger} />
-          <NeedBar label="Mood" icon="🙂" value={now.needs.mood} />
-          <NeedBar label="Health" icon="❤️" value={now.needs.health} />
-          <NeedBar label="Social" icon="👥" value={now.needs.social} />
+          <NeedBar label="Energy" icon="⚡" value={now.needs.energy} burst={burst("energy")} />
+          <NeedBar label="Hunger" icon="🍞" value={now.needs.hunger} burst={burst("hunger")} />
+          <NeedBar label="Mood" icon="🙂" value={now.needs.mood} burst={burst("mood")} />
+          <NeedBar label="Health" icon="❤️" value={now.needs.health} burst={burst("health")} />
+          <NeedBar label="Social" icon="👥" value={now.needs.social} burst={burst("social")} />
         </Card>
         )}
 
@@ -233,8 +242,11 @@ export function Live({ character, onNewLife }: Props) {
           simMinutes={simMinutes}
           characterName={character.name}
           onClose={() => setActiveDecision(null)}
-          onResolved={() => {
+          onResolved={(outcome) => {
             setActiveDecision(null);
+            if (outcome && !outcome.consequence.fatal) {
+              setChanges({ id: Date.now(), deltas: outcome.consequence.statDeltas });
+            }
             refresh();
           }}
         />

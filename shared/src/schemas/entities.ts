@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KEEPSAKE_KINDS, TRAIT_KEYS } from "../mind";
 import { DEFAULT_PROFESSION, PROFESSIONS } from "../professions";
 import {
   ACTIVITY_TYPES,
@@ -244,6 +245,27 @@ export const AimsSchema = z.object({
   fearsMet: z.number().int().default(0),
 });
 
+/** An object that has appeared in the character's room, and why. */
+export const KeepsakeSchema = z.object({
+  /** Unique within a life: "lamp", "photo:<npcId>". */
+  key: z.string(),
+  kind: z.enum(KEEPSAKE_KINDS),
+  name: z.string(),
+  /** The game day it arrived. */
+  day: z.number().int(),
+  /** What earned it, as the diary tells it. */
+  from: z.string(),
+});
+
+/** Who the character has become: traits held, traits on offer, and the patterns being counted. */
+export const MindSchema = z.object({
+  traits: z.array(z.object({ key: z.enum(TRAIT_KEYS), name: z.string(), day: z.number().int() })).max(3),
+  offers: z.array(z.enum(TRAIT_KEYS)),
+  declined: z.array(z.enum(TRAIT_KEYS)),
+  counts: z.object({ late: z.number().int(), hustle: z.number().int(), people: z.number().int(), pushed: z.number().int() }),
+  debtSeen: z.boolean().default(false),
+});
+
 export const SimStateSchema = z.object({
   characterId: IdSchema,
   lastAdvancedSimMinutes: z.number().int().min(0),
@@ -256,6 +278,8 @@ export const SimStateSchema = z.object({
   /** Days in a row that ended with nothing in the bank. */
   debtDays: z.number().int().min(0).default(0),
   aims: AimsSchema.nullable().default(null),
+  keepsakes: z.array(KeepsakeSchema).default([]),
+  mind: MindSchema.nullable().default(null),
 });
 
 // ---------- DayPlan ----------
@@ -431,4 +455,6 @@ export type Presenter = z.infer<typeof PresenterSchema>;
 export type Ripple = z.infer<typeof RippleSchema>;
 export type Aim = z.infer<typeof AimSchema>;
 export type Aims = z.infer<typeof AimsSchema>;
+export type Keepsake = z.infer<typeof KeepsakeSchema>;
+export type Mind = z.infer<typeof MindSchema>;
 export type NotificationEvent = z.infer<typeof NotificationEventSchema>;

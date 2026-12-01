@@ -28,6 +28,7 @@ import {
   RecapResponseSchema,
   RerollResponseSchema,
   SessionResponseSchema,
+  AnswerTraitRequestSchema,
   CreateNudgeRequestSchema,
   CreateNudgeResponseSchema,
   SetMoneyRequestSchema,
@@ -350,6 +351,12 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const body = CreateNudgeRequestSchema.parse(req.body);
     const done = await service.nudge(characterId(req.params.id), body.need, await currentUserId());
     return reply.status(201).send(CreateNudgeResponseSchema.parse(done));
+  });
+
+  // Accepts or declines a trait the character has earned.
+  app.post<IdParams>("/characters/:id/traits", async (req) => {
+    const body = AnswerTraitRequestSchema.parse(req.body);
+    return service.answerTrait(characterId(req.params.id), body.key, body.accept, await currentUserId());
   });
 
   // Ends the current life early. The story is kept; the player goes back to start a new one.

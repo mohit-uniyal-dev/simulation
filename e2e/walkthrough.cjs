@@ -335,6 +335,10 @@ async function walkthrough(page, step) {
   );
   await shot("09a-people.png");
   step("the stage is untouched by all of this", (await count(`${T("scene-card")} ${T("want-line")}`)) === 0 && (await count(`${T("scene-card")} ${T("person-row")}`)) === 0);
+  await page.click(T("diary-tab-mind"));
+  await wait(T("mind-panel"));
+  step("the Mind tab shows three open trait places at the start of a life", (await count(T("trait-open-slot"))) === 3 && (await count('[data-testid^="trait-offer-"]')) === 0, (await text(T("mind-panel"))).slice(0, 60));
+  await shot("09c-mind.png");
   await page.click(T("diary-tab-diary"));
   await wait(T("timeline"));
   await page.click(T("diary-close"));
@@ -468,6 +472,23 @@ async function walkthrough(page, step) {
   await dismissCatchUp();
   await dev(false);
   await shot("17-late-life.png");
+  // Keepsakes: a 60-year-old's room has things in it, and each one says where it came from
+  let atHome = false;
+  for (let i = 0; i < 26 && !atHome; i++) {
+    await dismissCatchUp();
+    const label = await page.$eval(T("scene-card"), (el) => el.getAttribute("aria-label"));
+    atHome = (label === "Scene: Living room" || label === "Scene: Bedroom") && (await count(T("decide-button"))) === 0 && (await count(T("keepsake-lamp"))) === 1;
+    if (!atHome) await jump(1);
+  }
+  await dev(false);
+  const onShelf = await page.$$eval(`${T("keepsake-shelf")} [role="button"]`, (els) => els.map((e) => e.getAttribute("aria-label")));
+  step("keepsakes stand on a shelf at home, six at most", atHome && onShelf.length >= 2 && onShelf.length <= 6, onShelf.join(" | "));
+  await page.click(T("keepsake-lamp"));
+  await wait(T("keepsake-tip"), 5000);
+  const tip = await text(T("keepsake-tip"));
+  step("tapping a keepsake says what it is and where it came from", tip.includes("A proper reading lamp") && /Day \d+ · Savings passed ₹1,00,000/.test(tip), tip);
+  await shot("17b-keepsakes.png");
+
   await page.click(T("diary-handle"));
   await wait(T("timeline"));
   const lateJournal = await page.$eval(T("timeline"), (el) => el.textContent);

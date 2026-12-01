@@ -59,6 +59,10 @@ interface DrawerProps {
   /** The one thing they want and the one thing they fear, shown in the header. */
   want?: { text: string } | null;
   fear?: { text: string } | null;
+  /** Traits held and on offer, for the Mind tab. */
+  mind?: NowResponse["mind"];
+  /** Takes an offered trait to heart, or sets it aside. */
+  onTrait?: (key: string, accept: boolean) => Promise<void>;
 }
 
 type Person = NowResponse["people"][number];
@@ -97,8 +101,20 @@ function PersonRow({ person }: { person: Person }) {
 }
 
 /** The diary: newest first, grouped by game day. Slides up over the stage; drag the header down to close. */
-export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose, title = "Diary", onNewLife, people = [], want, fear }: DrawerProps) {
-  const [tab, setTab] = useState<"diary" | "people">("diary");
+export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose, title = "Diary", onNewLife, people = [], want, fear, mind, onTrait }: DrawerProps) {
+  const [tab, setTab] = useState<"diary" | "people" | "mind">("diary");
+  const [answering, setAnswering] = useState<string | null>(null);
+  async function answer(key: string, accept: boolean) {
+    if (!onTrait) return;
+    setAnswering(key);
+    try {
+      await onTrait(key, accept);
+    } catch {
+      // The offer stays on the table; nothing is lost.
+    } finally {
+      setAnswering(null);
+    }
+  }
   const [confirming, setConfirming] = useState(false);
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState("");
@@ -205,7 +221,7 @@ export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose,
           )}
           {people.length > 0 && (
             <View style={styles.tabs} accessibilityRole="tablist">
-              {(["diary", "people"] as const).map((key) => (
+              {(mind ? (["diary", "people", "mind"] as const) : (["diary", "people"] as const)).map((key) => (
                 <Pressable
                   key={key}
                   testID={`diary-tab-${key}`}
@@ -213,9 +229,10 @@ export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose,
                   accessibilityState={{ selected: tab === key }}
                   aria-selected={tab === key}
                   onPress={() => setTab(key)}
-                  style={[styles.tab, tab === key && styles.tabOn]}
+                  style={[styles.tab, styles.tabRow, tab === key && styles.tabOn]}
                 >
-                  <Text style={[styles.tabText, tab === key && styles.tabTextOn]}>{key === "diary" ? "Diary" : `People · ${people.length}`}</Text>
+                  <Text style={[styles.tabText, tab === key && styles.tabTextOn]}>{key === "diary" ? "Diary" : key === "people" ? `People · ${people.length}` : "Mind"}</Text>
+                  {key === "mind" && mind && mind.offers.length > 0 && <View style={styles.tabDot} testID="mind-dot" />}
                 </Pressable>
               ))}
             </View>
@@ -227,7 +244,44 @@ export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose,
             </View>
           )}
         </View>
-        {tab === "people" ? (
+        {tab === "mind" && mind ? (
+          <ScrollView contentContainerStyle={styles.list}>
+            <View testID="mind-panel" style={{ gap: space.sm }}>
+              {mind.offers.map((o) => (
+                <View key={o.key} style={styles.offer} testID={`trait-offer-${o.key}`}>
+                  <Text style={styles.offerKicker}>A pattern has shown</Text>
+                  <Text style={styles.traitName}>{o.name}</Text>
+                  <Text style={styles.traitHow}>{o.earnedBy}.</Text>
+                  <Text style={styles.traitEffect}>{o.effect}</Text>
+                  <Text style={styles.traitHow}>Take it to heart and it is theirs for life.</Text>
+                  <View style={styles.offerRow}>
+                    <View style={{ flex: 1 }}>
+                      <Button testID={`trait-decline-${o.key}`} variant="secondary" label="Not them" onPress={() => answer(o.key, false)} disabled={answering !== null} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button testID={`trait-accept-${o.key}`} label="That's them" onPress={() => answer(o.key, true)} busy={answering === o.key} disabled={answering !== null} />
+                    </View>
+                  </View>
+                </View>
+              ))}
+              {mind.traits.map((t) => (
+                <View key={t.key} style={styles.trait} testID={`trait-${t.key}`}>
+                  <View style={styles.personTop}>
+                    <Text style={styles.traitName}>{t.name}</Text>
+                    <Text style={styles.traitDay}>Since day {t.day + 1}</Text>
+                  </View>
+                  <Text style={styles.traitEffect}>{t.effect}</Text>
+                  <Text style={styles.traitHow}>Earned: {t.earnedBy.charAt(0).toLowerCase() + t.earnedBy.slice(1)}.</Text>
+                </View>
+              ))}
+              {Array.from({ length: Math.max(0, mind.slots - mind.traits.length) }, (_, i) => (
+                <View key={`open-${i}`} style={styles.openSlot} testID="trait-open-slot">
+                  <Text style={styles.openSlotText}>An open place. Who they become depends on how they live.</Text>
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        ) : tab === "people" ? (
           <ScrollView contentContainerStyle={styles.list}>
             <View testID="people-list" style={{ gap: space.sm }}>
               {/* Closest first; the strained ones are at the bottom, not hidden. */}
@@ -305,6 +359,18 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: "row", backgroundColor: colors.bg, borderRadius: radius.pill, padding: 3, marginTop: space.sm },
   tab: { flex: 1, minHeight: 38, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   tabOn: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  tabRow: { flexDirection: "row", gap: 6 },
+  tabDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.marigold },
+  offer: { backgroundColor: colors.marigoldSoft, borderRadius: radius.md, padding: space.md, gap: 3, borderWidth: 2, borderColor: colors.marigold },
+  offerKicker: { fontSize: 12, fontFamily: fonts.display, color: "#8A5A06", textTransform: "uppercase", letterSpacing: 0.6 },
+  offerRow: { flexDirection: "row", gap: space.sm, marginTop: space.sm },
+  trait: { backgroundColor: colors.card, borderRadius: radius.md, padding: space.md, gap: 3 },
+  traitName: { fontSize: 17, fontFamily: fonts.display, color: colors.ink, flex: 1 },
+  traitDay: { fontSize: 12, fontFamily: fonts.body, color: colors.muted },
+  traitEffect: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bodyMedium, color: colors.primaryDark },
+  traitHow: { fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.muted },
+  openSlot: { borderRadius: radius.md, padding: space.md, borderWidth: 1.5, borderColor: colors.line, borderStyle: "dashed" },
+  openSlotText: { fontSize: 13, fontFamily: fonts.body, color: colors.muted },
   tabText: { fontSize: 14, fontFamily: fonts.bodyMedium, color: colors.muted },
   tabTextOn: { color: colors.ink, fontFamily: fonts.display },
   person: { flexDirection: "row", gap: space.md, alignItems: "flex-start", backgroundColor: colors.card, borderRadius: radius.md, padding: space.md },

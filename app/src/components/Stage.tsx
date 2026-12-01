@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { packFor, presentationForName, professionInfo, type Avatar as AvatarData, type Needs, type StatusEffectKind } from "@sim/shared";
+import { KEEPSAKE_SLOTS, TRAITS, isTraitKey, packFor, presentationForName, professionInfo, type Keepsake, type Avatar as AvatarData, type Needs, type StatusEffectKind } from "@sim/shared";
 import { NATIVE, scatter, useCycle, usePulse } from "../anim";
 import { Icon } from "../art/Icons";
 import { SceneProp } from "../art/SceneProps";
@@ -52,12 +52,18 @@ interface Props {
   effect: StatusEffectKind | null;
   /** Money is tight: the character thinks about it. */
   lowCash: boolean;
+  /** Everything that has earned a place in their room, oldest first. */
+  keepsakes?: Keepsake[];
+  /** Trait keys they hold, which colour what they think about. */
+  traits?: string[];
   /** The first hour of a new life: the first thought is a greeting. */
   firstMorning?: boolean;
   visitor: Visitor | null;
   /** Space kept clear at the top for the HUD. */
   topInset: number;
 }
+
+const KEEPSAKE_ART: Record<Keepsake["kind"], string> = { photo: "keepPhoto", planter: "keepPlanter", lamp: "keepLamp", trophy: "keepTrophy", coin_jar: "keepJar", journals: "keepJournals" };
 
 const THOUGHT_EVERY_MS = 7000;
 const REACTION_MS = 3200;
@@ -187,7 +193,7 @@ function DecisionBubble({ visitor, top, tailLeft }: { visitor: Visitor; top: num
  * The living world: a room or a street under the right sky, the character going about
  * their day, and whoever has turned up with a decision.
  */
-export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, hint, age, paused, effect, lowCash, firstMorning, visitor, topInset }: Props) {
+export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, hint, age, paused, effect, lowCash, firstMorning, keepsakes = [], traits = [], visitor, topInset }: Props) {
   const scene = sceneFor(sceneKey, locale, profession, hint);
   // Work clothes and kit are only on while working or studying.
   // Work clothes and kit are for the workplace: they come off for marking at home.
@@ -244,8 +250,27 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
       { scale: hop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) },
     ],
   };
+  const traitLines = traits.filter(isTraitKey).flatMap((key) => TRAITS[key].thoughts);
+
+  // Keepsakes stand on one shelf at home: the newest six, so the room never clutters.
+  const hasShelf = sceneKey === "home_bedroom_sleep" || sceneKey === "home_living_leisure";
+  const onShow = hasShelf ? keepsakes.slice(-KEEPSAKE_SLOTS) : [];
+  const [openKeepsake, setOpenKeepsake] = useState<string | null>(null);
+  const keepsakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (keepsakeTimer.current && clearTimeout(keepsakeTimer.current)), []);
+  const showKeepsake = (key: string) => {
+    setOpenKeepsake((open) => (open === key ? null : key));
+    if (keepsakeTimer.current) clearTimeout(keepsakeTimer.current);
+    keepsakeTimer.current = setTimeout(() => setOpenKeepsake(null), 4500);
+  };
+  const shelfLeft = W * 0.4;
+  const shelfWidth = W * 0.56;
+  const shelfTop = H * 0.37;
+  const slot = shelfWidth / KEEPSAKE_SLOTS;
+  const tipFor = onShow.find((k) => k.key === openKeepsake) ?? null;
+
   const welcome = firstMorning && turn === 0 ? "First morning of the rest of it. Right. Let's see what today brings." : null;
-  const line = reaction ?? welcome ?? thoughtFor(activityType, needs, turn, thoughts, effect, lowCash ? packFor(locale).currency.unit : null);
+  const line = reaction ?? welcome ?? thoughtFor(activityType, needs, turn, thoughts, effect, lowCash ? packFor(locale).currency.unit : null, traitLines);
 
   // A visitor walks in from the right.
   const enter = useRef(new Animated.Value(0)).current;
@@ -396,6 +421,25 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
 
       {layers.map((l) => l.node)}
 
+      {onShow.length > 0 && (
+        <View style={{ position: "absolute", left: shelfLeft, top: shelfTop - slot, width: shelfWidth, height: slot + 8 }} testID="keepsake-shelf">
+          <View style={styles.shelf} pointerEvents="none" />
+          {onShow.map((k, i) => (
+            <Pressable
+              key={k.key}
+              testID={`keepsake-${k.kind}`}
+              accessibilityRole="button"
+              accessibilityLabel={k.name}
+              onPress={() => showKeepsake(k.key)}
+              hitSlop={6}
+              style={{ position: "absolute", left: i * slot + 1, bottom: 7, width: slot - 2, height: slot - 2 }}
+            >
+              <SceneProp name={KEEPSAKE_ART[k.kind]} size={slot - 2} />
+            </Pressable>
+          ))}
+        </View>
+      )}
+
       {/* Night falls over everything drawn so far. */}
       <View pointerEvents="none" style={[styles.fill, { backgroundColor: NIGHT, opacity: tint }]} />
 
@@ -462,6 +506,15 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
         />
       )}
 
+      {tipFor && (
+        <View testID="keepsake-tip" pointerEvents="none" style={[styles.keepsakeTip, { top: shelfTop + 14 }]}>
+          <Text style={styles.keepsakeName}>{tipFor.name}</Text>
+          <Text style={styles.keepsakeFrom}>
+            Day {tipFor.day + 1} · {tipFor.from}
+          </Text>
+        </View>
+      )}
+
       <View style={styles.captionBar} pointerEvents="none">
         <View style={styles.captionIcon}>
           <Icon name={(activityType && ACTIVITY_ICON[activityType]) || "star"} size={16} color="#FFFFFF" />
@@ -507,6 +560,10 @@ const styles = StyleSheet.create({
   decidePressed: { borderBottomWidth: 1, transform: [{ translateY: 2 }] },
   decideText: { fontSize: 16, fontFamily: fonts.display, color: colors.ink },
   decisionTail: { position: "absolute", bottom: -9, width: 16, height: 16, backgroundColor: "#FFFFFF", borderRightWidth: 2, borderBottomWidth: 2, borderColor: colors.marigold, transform: [{ rotate: "45deg" }] },
+  shelf: { position: "absolute", left: -6, right: -6, bottom: 0, height: 7, borderRadius: 3, backgroundColor: "#8A5A33" },
+  keepsakeTip: { position: "absolute", left: space.md, right: space.md, backgroundColor: "#FFFFFF", borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 2, borderColor: colors.marigold, zIndex: 20, ...shadow(2) },
+  keepsakeName: { fontSize: 15, fontFamily: fonts.display, color: colors.ink },
+  keepsakeFrom: { fontSize: 13, lineHeight: 18, fontFamily: fonts.body, color: colors.muted },
   captionBar: { position: "absolute", left: space.md, right: 84, bottom: space.md, flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   captionIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassLine, alignItems: "center", justifyContent: "center" },
   place: { fontSize: 12, fontFamily: fonts.bodyMedium, color: "rgba(255,255,255,0.82)" },

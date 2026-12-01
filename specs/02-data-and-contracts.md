@@ -160,6 +160,20 @@ One row per provider call, including retries. `estimated` is true when token cou
 - **Payoff.** Want: mood +10, an `inspired` effect for one game day, a `notable` event "Got there: <text>". Fear: mood -8 and "It happened: <text>". Both are importance 3 and raise a `major_event` notification.
 - `GET /now` returns `want` and `fear` as `{ text }` or null.
 
+### Keepsakes
+- `SimState.keepsakes: { key, kind, name, day, from }[]`, oldest first. `kind` is `photo`, `planter`, `lamp`, `trophy`, `coin_jar` or `journals`; `key` is unique within a life (`photo:<npcId>`, `lamp`).
+- Checked whenever the simulation catches up, from state alone, so each is awarded once however time is sliced: Confidant tier with a non-family NPC (photo, one per person) or a family NPC (planter); balance at or above 4000 x money scale (lamp); game day 25, or a starting age of 35 or more (trophy); `mind.debtSeen` and a balance above twice the low-cash line (coin jar); `aims.wantsDone >= 3` (journals).
+- Each arrival writes a `notable` event of importance 3, "A keepsake: <name>", and so a `major_event` notification.
+- `GET /now` returns `keepsakes`; the client shows the newest `KEEPSAKE_SLOTS` (6). `GET /obituary` returns `keepsakes` and `traits`.
+
+### Traits
+- `SimState.mind = { traits: { key, name, day }[] (max 3), offers: key[], declined: key[], counts: { late, hustle, people, pushed }, debtSeen }`.
+- **Counting.** A resolved decision (chosen or defaulted) adds to `hustle` when it pays, `people` when the summed affinity change is positive, `pushed` when it costs 10 energy or more. A choice or a nudge made between 22:00 and 05:00 adds to `late`. The engine's per-day record adds `late` for a day that ended awake and `pushed` for a day with work done under 30 energy. A savings Want fulfilled adds 2 to `hustle`.
+- **Offering.** At a count of 3 the trait joins `offers` unless it is held, offered or declined, or the held and offered traits already fill the three slots. A `notable` event of importance 2, "A pattern: <name>", marks it.
+- `POST /characters/:id/traits { key, accept }` moves an offer to `traits` or to `declined`. 400 if it is not on offer.
+- **Effects in the engine** (`EngineInput.traits`): `night_owl` halves energy loss outside sleep from 20:00 to 02:00; `frugal_hustler` multiplies block costs by 0.75; `people_first` multiplies the mood gain of `socialize` by 1.5; `workaholic` removes the mood loss of `work`. All are applied per minute, so the engine stays deterministic.
+- `GET /now` returns `mind: { slots, traits[], offers[] }`, each with `earnedBy` and `effect` text.
+
 ### Need nudges
 - `POST /characters/:id/nudges { need }` → 201 `{ nudge, event, needs, money, statDeltas, readyAtSimMinutes }`. 400 when the need is 60 or more, the character is asleep or not active, or the same need was nudged in the last `NUDGE_COOLDOWN_MINUTES` (240).
 - The catalog is in the shared package (`nudges.ts`): energy (chai and a snack, or a free power nap), hunger (a proper meal, or the kitchen shelf), mood, health, social. It writes a `nudge_result` event of importance 1 and a `nudges` row.

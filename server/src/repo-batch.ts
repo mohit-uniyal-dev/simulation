@@ -1,6 +1,8 @@
 import type {
   Aims,
   Character,
+  Keepsake,
+  Mind,
   CurrentActivity,
   NotificationEvent,
   StatusEffect,
@@ -67,6 +69,10 @@ export interface AdvanceWrites {
   notifications: NewNotification[];
   /** The Want and Fear, when they changed. */
   aims?: Aims | null;
+  /** The full list of keepsakes, when one was added. */
+  keepsakes?: Keepsake[] | null;
+  /** Traits and the patterns behind them, when they changed. */
+  mind?: Mind | null;
 }
 
 export type NewNotification = Omit<NotificationEvent, "characterId"> & { userId: string };
@@ -90,7 +96,8 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
   await q.query(
     `WITH st AS (
        UPDATE sim_states SET last_advanced_sim_minutes = $2, current_activity = $3::jsonb, needs = $4::jsonb,
-         money = $5, health_risk = $6, low_needs_streak_days = $7, effects = $13::jsonb, debt_days = $16, aims = COALESCE($17::jsonb, aims) WHERE character_id = $1::uuid
+         money = $5, health_risk = $6, low_needs_streak_days = $7, effects = $13::jsonb, debt_days = $16, aims = COALESCE($17::jsonb, aims),
+         keepsakes = COALESCE($18::jsonb, keepsakes), mind = COALESCE($19::jsonb, mind) WHERE character_id = $1::uuid
      ), pl AS (
        INSERT INTO day_plans (character_id, sim_day, source, blocks, created_at)
        SELECT $1::uuid, x.sim_day, x.source, x.blocks, x.created_at
@@ -158,6 +165,8 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
       json(notificationRecords(w.notifications, now)),
       s.debtDays ?? 0,
       w.aims ? json(w.aims) : null,
+      w.keepsakes ? json(w.keepsakes) : null,
+      w.mind ? json(w.mind) : null,
     ],
   );
 }
@@ -165,6 +174,11 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
 /** Stores the first Want and Fear of a life. Later changes are stored with the advance that caused them. */
 export async function saveAims(q: Queryable, characterId: string, aims: Aims) {
   await q.query("UPDATE sim_states SET aims = $2::jsonb WHERE character_id = $1::uuid AND aims IS NULL", [characterId, json(aims)]);
+}
+
+/** Stores the traits and the patterns behind them, outside an advance (a choice, a nudge, an answer to an offer). */
+export async function saveMind(q: Queryable, characterId: string, mind: Mind) {
+  await q.query("UPDATE sim_states SET mind = $2::jsonb WHERE character_id = $1::uuid", [characterId, json(mind)]);
 }
 
 /** Stores a need nudge: the new needs and balance, its diary line, and the nudge itself. */

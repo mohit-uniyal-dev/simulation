@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ERROR_CODES } from "../constants";
 import { BOND_TIER_IDS } from "../bonds";
+import { TRAIT_KEYS } from "../mind";
 import { DEFAULT_PROFESSION } from "../professions";
 import {
   AvatarSchema,
@@ -17,6 +18,7 @@ import {
   DecisionSchema,
   EndingSummarySchema,
   EventSchema,
+  KeepsakeSchema,
   LifeStorySchema,
   NeedsSchema,
   NotificationPrefsSchema,
@@ -94,6 +96,14 @@ export const NowResponseSchema = z.object({
       status: z.string(),
     }),
   ),
+  /** Everything that has appeared in their room, oldest first. The newest six are on show. */
+  keepsakes: z.array(KeepsakeSchema),
+  /** Traits held and traits on offer, with what each one does. */
+  mind: z.object({
+    slots: z.number().int(),
+    traits: z.array(z.object({ key: z.enum(TRAIT_KEYS), name: z.string(), day: z.number().int(), earnedBy: z.string(), effect: z.string() })),
+    offers: z.array(z.object({ key: z.enum(TRAIT_KEYS), name: z.string(), earnedBy: z.string(), effect: z.string() })),
+  }),
   /** The one thing they want and the one thing they fear, right now. */
   want: z.object({ text: z.string() }).nullable(),
   fear: z.object({ text: z.string() }).nullable(),
@@ -160,6 +170,9 @@ export const ObituaryResponseSchema = z.object({
   causeOfDeath: CauseOfDeathSchema,
   endingSummary: EndingSummarySchema,
   ageAtDeath: z.number().int(),
+  /** What was in their room at the end, and who they had become. */
+  keepsakes: z.array(KeepsakeSchema).default([]),
+  traits: z.array(z.string()).default([]),
 });
 
 // PUT /me/notifications
@@ -174,6 +187,9 @@ export const TimeTravelRequestSchema = z.object({ realMinutes: z.number().positi
 
 // POST /dev/characters/:id/money (tester control, same gate as time travel)
 export const SetMoneyRequestSchema = z.object({ money: z.number().int().min(-10_000_000).max(100_000_000) });
+
+// POST /characters/:id/traits
+export const AnswerTraitRequestSchema = z.object({ key: z.enum(TRAIT_KEYS), accept: z.boolean() });
 
 // POST /dev/demo-preset (only when the server runs with DEMO_MODE=true)
 export const DEMO_PRESETS = ["fresh", "midlife", "late", "twilight"] as const;

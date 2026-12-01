@@ -51,6 +51,22 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - **A Fear come true** is a mild, recoverable dip in mood, written up the same way, and a new Fear takes its place. It never ends a life or locks anything.
 - They are not a to-do list. There is never more than one of each, and nothing is lost by ignoring them.
 
+### Keepsakes
+- Big moments leave an object in the character's room, for good: a **framed photo** with each friend or colleague who becomes a Confidant, a **brass planter** from family who do, a **reading lamp** when savings pass ₹1,00,000, an **award** after a first full year in the job (or straight away for a life that starts later), a **lucky coin jar** after coming back from debt, and a **stack of journals** after three Wants fulfilled.
+- They stand on one shelf in the bedroom and the living room. **Six are on show**; when a seventh arrives the oldest makes way, so the room never clutters. All of them are remembered.
+- Tapping a keepsake says what it is and the day and reason it arrived. Each arrival is a diary highlight and a catch-up item.
+- The obituary lists what they kept.
+
+### Traits
+- Who the character becomes is earned from behaviour, the player's and their own, never picked from a menu. Four patterns are watched quietly:
+  - **Night Owl**: up and deciding things after ten at night.
+  - **Frugal Hustler**: taking the option that pays, or hitting a savings target.
+  - **People First**: choosing the person over the plan.
+  - **Workaholic**: working while running on empty.
+- When a pattern has shown **three times**, the trait is offered in the **Mind** tab of the Diary drawer. The player says "That's them" or "Not them". Accepted, it is permanent; declined, it is never offered again.
+- A life holds **three traits at most**. Each does exactly one thing: evenings cost half the energy; fares and meals out cost a quarter less; time with people lifts mood half as much again; work no longer wears mood down. Each also colours an occasional idle thought.
+- Traits are in the obituary ("Known as: Night Owl, People First").
+
 ### Need nudges
 - Between crossroads the player can still do something. A need ring that has dipped **below 60** offers a nudge when tapped: one small thing to do right now ("Grab chai and a snack", "Text a friend", "Take a 20-minute power nap"), with what it costs and what it gives.
 - One tap does it. The same need cannot be nudged again for four game hours, and not while the character is asleep. A nudge that costs money is swapped for a free one when there is none.

@@ -6,6 +6,11 @@ import {
   ageYearsAt,
   CONFIDANT,
   GAME_DAYS_PER_MONTH,
+  TRAITS,
+  TRAIT_SLOTS,
+  isLateHour,
+  minuteOfDay,
+  type TraitKey,
   NUDGE_BELOW,
   bondMilestone,
   bondRoleLabel,
@@ -51,6 +56,7 @@ import * as repo from "../repo";
 import type { Bundle } from "../repo";
 import * as batch from "../repo-batch";
 import { evaluateAims, firstAims, type DayEnd } from "./aims";
+import { answerOffer, behaviourOf, emptyMind, keepsakesDue, noteBehaviour, type Behaviour } from "./mind";
 import type { AdvanceWrites, EventRow, NewNotification } from "../repo-batch";
 import * as sim from "../repo-sim";
 
@@ -200,6 +206,7 @@ export class SimService {
         profession: character.profession,
         moneyScale,
         npcRoles,
+        traits: (bundle.state.mind?.traits ?? []).map((t) => t.key),
       });
       writes.state = result.state;
       writes.events.push(...stored(result.events));
@@ -281,6 +288,8 @@ export class SimService {
     // Bonds and aims: what the days just simulated did to the people around them, and to
     // the one thing they want and the one thing they fear.
     let aims = bundle.state.aims ?? null;
+    let mind = bundle.state.mind ?? null;
+    let keepsakes = bundle.state.keepsakes ?? [];
     let aimsChanged = false;
     void aimsChanged;
     if (!death) {
@@ -330,6 +339,49 @@ export class SimService {
       aims = checked.aims;
       aimsChanged = checked.changed;
       if (aimsChanged) writes.aims = aims;
+
+      // Patterns: what these days, and the choices made alone in them, say about who they are becoming.
+      const seen: Required<Omit<Behaviour, "debtSeen">> & { debtSeen: boolean } = {
+        late: dayEnds.filter((d) => d.lateNight).length,
+        pushed: dayEnds.filter((d) => d.workedTired).length,
+        hustle: checked.outcomes.filter((o) => o.type === "want" && o.text.startsWith("Save ")).length * 2,
+        people: 0,
+        debtSeen: (writes.state.debtDays ?? 0) >= 2,
+      };
+      for (const r of writes.resolvedDecisions) {
+        const said = behaviourOf(r.consequence);
+        seen.hustle += said.hustle ?? 0;
+        seen.people += said.people ?? 0;
+        seen.pushed += said.pushed ?? 0;
+      }
+      const noted = noteBehaviour(mind ?? emptyMind(), seen);
+      for (const key of noted.offered) {
+        writes.events.push(
+          ...stored([{ simMinutes: at, activityType: null, sceneKey: null, location: null, withNpcIds: [], title: `A pattern: ${TRAITS[key].name}`, narrative: `${TRAITS[key].earnedBy}. It is in the Mind tab, if it fits.`, statDeltas: {}, importance: 2, kind: "notable", decisionId: null }]),
+        );
+      }
+      if (JSON.stringify(noted.mind) !== JSON.stringify(mind)) writes.mind = noted.mind;
+      mind = noted.mind;
+
+      // Keepsakes: what has earned a place in the room.
+      const today = simDayOf(at);
+      const fresh = keepsakesDue(keepsakes, {
+        locale: character.locale,
+        characterName: character.name,
+        simDay: today,
+        ageYears: ageYearsAt(character.startAgeYears, today),
+        startAgeYears: character.startAgeYears,
+        money: writes.state.money,
+        employer: story.facts.employer,
+        people,
+        wantsDone: aims.wantsDone,
+        debtSeen: mind.debtSeen,
+      });
+      for (const k of fresh) milestone(`A keepsake: ${k.name}`, `${k.from}. It has a place in the room now.`);
+      if (fresh.length) {
+        keepsakes = [...keepsakes, ...fresh];
+        writes.keepsakes = keepsakes;
+      }
     }
 
     // Keep the most recent missed moments; a long absence should not flood the queue.
@@ -351,7 +403,7 @@ export class SimService {
         ? batch.upsertPendingRecap(this.db, randomUUID(), characterId, fromDay, targetDay - 1, before, after, this.now())
         : null,
     ]);
-    return { character, story, state: { ...writes.state, characterId, debtDays: writes.state.debtDays ?? 0, aims } };
+    return { character, story, state: { ...writes.state, characterId, debtDays: writes.state.debtDays ?? 0, aims, mind, keepsakes } };
   }
 
   /** Builds today's plan: from the LLM when available and under the cap, otherwise from the routine. */
@@ -531,6 +583,12 @@ export class SimService {
           status: bondStatus(n.affinity, n.name, character.name),
         };
       }),
+      keepsakes: state.keepsakes ?? [],
+      mind: {
+        slots: TRAIT_SLOTS,
+        traits: (state.mind?.traits ?? []).map((t) => ({ ...t, earnedBy: TRAITS[t.key].earnedBy, effect: TRAITS[t.key].effect })),
+        offers: living ? (state.mind?.offers ?? []).map((key) => ({ key, name: TRAITS[key].name, earnedBy: TRAITS[key].earnedBy, effect: TRAITS[key].effect })) : [],
+      },
       want: living && state.aims ? { text: state.aims.want.text } : null,
       fear: living && state.aims ? { text: state.aims.fear.text } : null,
       latestEntry,
@@ -644,7 +702,7 @@ export class SimService {
   async getObituary(characterId: string, ownerId?: string): Promise<ObituaryResponse> {
     await this.sync(characterId, ownerId);
     return this.withLock(characterId, async () => {
-      const { character, story } = await this.load(characterId);
+      const { character, story, state: finalState } = await this.load(characterId);
       if (character.status !== "deceased" || !character.causeOfDeath || character.diedAtSimMinutes == null) {
         throw new HttpError(400, "bad_request", "This character is still alive");
       }
@@ -683,11 +741,29 @@ export class SimService {
           )) ?? templateObituary(character, story, ageAtDeath, top, npcs);
         await sim.setEndingSummary(this.db, characterId, endingSummary);
       }
-      return { causeOfDeath: character.causeOfDeath, endingSummary, ageAtDeath };
+      return {
+        causeOfDeath: character.causeOfDeath,
+        endingSummary,
+        ageAtDeath,
+        keepsakes: finalState.keepsakes ?? [],
+        traits: (finalState.mind?.traits ?? []).map((t) => t.name),
+      };
     });
   }
 
   // ---------- Writes ----------
+
+  /** Takes an offered trait to heart, or sets it aside for good. */
+  async answerTrait(characterId: string, key: TraitKey, accept: boolean, ownerId: string) {
+    return this.withLock(characterId, async () => {
+      const { character, state } = await this.syncUnlocked(characterId, ownerId);
+      if (character.status !== "active" && character.status !== "paused") throw new HttpError(400, "bad_request", "This life has ended");
+      const answered = answerOffer(state.mind ?? emptyMind(), key, accept, simDayOf(this.simNow(character)));
+      if (!answered) throw new HttpError(400, "bad_request", "That trait is not on offer");
+      await batch.saveMind(this.db, characterId, answered);
+      return { traits: answered.traits.map((t) => t.name), offers: answered.offers };
+    });
+  }
 
   /** A need nudge: one small thing done right now for a need that is running low. */
   async nudge(characterId: string, need: NeedKey, ownerId: string) {
@@ -735,7 +811,11 @@ export class SimService {
         decisionId: null,
       };
       const nudgeId = randomUUID();
-      await batch.persistNudge(this.db, characterId, { needs, money, event, nudgeId, text: option.key });
+      const lateNudge = isLateHour(minuteOfDay(simNow)) ? noteBehaviour(state.mind ?? emptyMind(), { late: 1 }).mind : null;
+      await Promise.all([
+        batch.persistNudge(this.db, characterId, { needs, money, event, nudgeId, text: option.key }),
+        lateNudge ? batch.saveMind(this.db, characterId, lateNudge) : null,
+      ]);
       return {
         nudge: { id: nudgeId, characterId, text: option.label, createdAtSimMinutes: simNow, outcome: "followed" as const, eventId: event.id },
         event: { ...event, characterId, simDay: simDayOf(simNow) },
@@ -810,8 +890,12 @@ export class SimService {
 
       const needs = { ...state.needs };
       for (const k of NEED_KEYS) needs[k] = clamp(needs[k] + (consequence.statDeltas[k] ?? 0), 0, 100);
+      const chosenMind = consequence.fatal
+        ? null
+        : noteBehaviour(state.mind ?? emptyMind(), { ...behaviourOf(consequence), late: isLateHour(minuteOfDay(simNow)) ? 1 : 0 });
       const next: SimState = {
         ...state,
+        mind: chosenMind?.mind ?? state.mind ?? null,
         effects: consequence.fatal ? [] : effect ? [effect] : state.effects.filter((e) => e.untilSimMinutes > simNow),
         needs,
         money: state.money + Math.round(consequence.statDeltas.money ?? 0),
@@ -833,6 +917,9 @@ export class SimService {
       ];
       for (const c of crossings) {
         events.push({ ...blank, simMinutes: simNow, title: c.title, narrative: c.narrative, statDeltas: {}, importance: 3, kind: "notable", decisionId: null });
+      }
+      for (const key of chosenMind?.offered ?? []) {
+        events.push({ ...blank, simMinutes: simNow, title: `A pattern: ${TRAITS[key].name}`, narrative: `${TRAITS[key].earnedBy}. It is in the Mind tab, if it fits.`, statDeltas: {}, importance: 2, kind: "notable", decisionId: null });
       }
       const cause = { category: "risky_decision" as const, description: consequence.narrative };
       if (consequence.fatal) {
@@ -869,7 +956,10 @@ export class SimService {
           await sim.markDeceased(q, character, simNow, cause);
         });
       } else {
-        await batch.persistChoice(this.db, character.id, writes);
+        await Promise.all([
+          batch.persistChoice(this.db, character.id, writes),
+          chosenMind ? batch.saveMind(this.db, character.id, chosenMind.mind) : null,
+        ]);
       }
 
       return {

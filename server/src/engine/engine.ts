@@ -95,6 +95,8 @@ export interface EngineInput {
   profession?: string;
   /** Overrides the locale's money scale. */
   moneyScale?: number;
+  /** Traits the character holds; each changes one thing. */
+  traits?: string[];
   /** Role by NPC id, used to tell when an outcome breaks a heart. */
   npcRoles?: Record<string, string>;
 }
@@ -116,7 +118,7 @@ export interface EngineResult {
   /** Skipped days (no stored plan) whose end was crossed in this run. */
   skippedDays: number;
   /** One entry per game day that ended in this run: the lowest energy of the day and the closing balance. */
-  dayEnds: { day: number; minEnergy: number; money: number }[];
+  dayEnds: { day: number; minEnergy: number; money: number; lateNight: boolean; workedTired: boolean }[];
   /** Paydays crossed in this run. */
   monthsElapsed: number;
 }
@@ -184,6 +186,13 @@ export function advance(input: EngineInput): EngineResult {
   const dayEnds: EngineResult["dayEnds"] = [];
   let monthsElapsed = 0;
   let dayMinEnergy = needs[ENERGY]!;
+  let dayLate = false;
+  let dayWorkedTired = false;
+  const traits = new Set(input.traits ?? []);
+  const nightOwl = traits.has("night_owl");
+  const frugal = traits.has("frugal_hustler");
+  const peopleFirst = traits.has("people_first");
+  const workaholic = traits.has("workaholic");
 
   const scheduled = [...input.scheduled].sort(
     (a, b) => a.atSimMinutes - b.atSimMinutes || a.id.localeCompare(b.id),
@@ -278,8 +287,10 @@ export function advance(input: EngineInput): EngineResult {
       });
     }
 
-    dayEnds.push({ day, minEnergy: dayMinEnergy / UNITS, money });
+    dayEnds.push({ day, minEnergy: dayMinEnergy / UNITS, money, lateNight: dayLate, workedTired: dayWorkedTired });
     dayMinEnergy = needs[ENERGY]!;
+    dayLate = false;
+    dayWorkedTired = false;
 
     // Mortality: one seeded draw per game day against the summed daily risks.
     const rng = seededRng(characterId, day, "mortality");
@@ -398,8 +409,15 @@ export function advance(input: EngineInput): EngineResult {
     }
 
     const rates = MINUTE_RATES[block.activityType]!;
+    const activity = block.activityType;
+    if (activity === "work" && needs[ENERGY]! < 30 * UNITS) dayWorkedTired = true;
     for (let i = 0; i < 5; i++) {
-      const v = needs[i]! + rates[i]!;
+      let rate = rates[i]!;
+      // Each trait changes one thing.
+      if (i === ENERGY && nightOwl && rate < 0 && activity !== "sleep" && (mod >= 1200 || mod < 120)) rate = Math.trunc(rate / 2);
+      else if (i === MOOD && peopleFirst && rate > 0 && activity === "socialize") rate = Math.trunc(rate * 1.5);
+      else if (i === MOOD && workaholic && rate < 0 && activity === "work") rate = 0;
+      const v = needs[i]! + rate;
       needs[i] = v < 0 ? 0 : v > MAX_UNITS ? MAX_UNITS : v;
     }
     // Running on empty wears health down.
@@ -412,7 +430,7 @@ export function advance(input: EngineInput): EngineResult {
 
     if (mod === block.endMin - 1) {
       // What this part of the day cost: a fare, a chai, a dinner out. Home is free.
-      const cost = toPrice(blockCost(block, day), moneyScale);
+      const cost = toPrice(blockCost(block, day) * (frugal ? 0.75 : 1), moneyScale);
       if (cost > 0 && money <= 0) {
         // Nothing in the bank: they walk instead of paying the fare, and go without the meal out.
         applyDeltas({ mood: -4, energy: -3, ...(block.activityType === "eat" ? { hunger: -12 } : {}) });
@@ -422,7 +440,11 @@ export function advance(input: EngineInput): EngineResult {
     }
 
     m++;
-    if (m % SIM_MINUTES_PER_DAY === 0) endOfDay(day, planned, m);
+    if (m % SIM_MINUTES_PER_DAY === 0) {
+      // Still up when the day turned over.
+      dayLate = activity !== "sleep";
+      endOfDay(day, planned, m);
+    }
   }
 
   const finalDeath = death as EngineResult["death"];

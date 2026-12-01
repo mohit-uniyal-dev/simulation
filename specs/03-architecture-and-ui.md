@@ -135,6 +135,21 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - **Tier pills** run cold to warm: Estranged (red), Tense (amber), Acquaintance (grey), Close Friend (green), Confidant (teal, filled). The word is always shown, so colour is never the only signal. No numbers, no bars.
 - **Ripple chips** after a choice add the tier when a bond crossed one: "Tanvi +3 · Confidant".
 
+### Keepsake shelf
+- In the bedroom and the living room a single wooden shelf runs along the wall to the right of the window, with **six slots**. Keepsakes stand on it in the order they arrived; only the newest six are shown. Nothing is added to any other scene.
+- Each keepsake is a small vector object and a tap target. Tapping shows a card under the shelf for a few seconds: its name, then "Day N · <what earned it>". Tapping again puts it away.
+- The shelf dims with the room at night. A crossroads bubble, when one is open, sits over it.
+
+### Mind tab
+- The drawer's toggle becomes **Diary | People · N | Mind**. A marigold dot on Mind means a trait is on offer.
+- **An offer** is a highlighted card: "A pattern has shown", the trait name, how it was earned, the one thing it does, and two buttons: **Not them** and **That's them**.
+- **Held traits** are cards with the name, "Since day N", the effect, and how it was earned.
+- **Open places** are shown as dashed cards, so three slots are always visible.
+- Traits add an idle thought of their own every fourth thought. Nothing else about them appears on the stage.
+
+### Obituary
+- A "What they kept" card lists traits ("Known as: ...") and every keepsake with its icon, name, day and reason.
+
 ### Scene and character polish
 - **Seats.** A character who is working, eating or resting is drawn on something: an office chair indoors, a stool at a stall or cafe, an armchair for an evening in. An evening in the living room is spent sitting.
 - **Scenes follow the caption.** Tea "in the staff room" is drawn in an indoor staff room (and "canteen" or "mess" in a canteen), whatever the scene key. A commute shows the vehicle the caption names first: auto, car, scooter, metro, bus, or a walk.

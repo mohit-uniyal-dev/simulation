@@ -84,7 +84,10 @@ export function thoughtFor(
   effect?: StatusEffectKind | null,
   /** Set when money is tight: the everyday word for the currency ("rupee"). */
   shortOf?: string | null,
+  /** Lines from the traits they hold; one turns up every fourth thought. */
+  traitLines: string[] = [],
 ): string {
+  if (traitLines.length && activityType !== "sleep" && n % 4 === 2) return traitLines[Math.floor(n / 4) % traitLines.length]!;
   if (shortOf && activityType !== "sleep" && n % 3 === 0) return FRUGAL_THOUGHTS[Math.floor(n / 3) % FRUGAL_THOUGHTS.length]!.replace("{unit}", shortOf);
   if (activityType === "sleep") return storyThoughts[n % Math.max(1, storyThoughts.length)] ?? ACTIVITY_THOUGHTS.sleep![n % 3]!;
   if (effect && n % 2 === 1) return EFFECT_THOUGHTS[effect][Math.floor(n / 2) % EFFECT_THOUGHTS[effect].length]!;

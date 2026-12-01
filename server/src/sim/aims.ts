@@ -19,6 +19,8 @@ export interface DayEnd {
   day: number;
   minEnergy: number;
   money: number;
+  lateNight?: boolean;
+  workedTired?: boolean;
 }
 
 export interface AimContext {

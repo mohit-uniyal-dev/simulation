@@ -82,6 +82,8 @@ function toSimState(r: Row): SimState {
     effects: r.effects ?? [],
     debtDays: r.debt_days ?? 0,
     aims: r.aims ?? null,
+    keepsakes: r.keepsakes ?? [],
+    mind: r.mind ?? null,
   };
 }
 

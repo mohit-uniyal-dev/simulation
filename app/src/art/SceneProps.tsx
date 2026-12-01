@@ -571,6 +571,60 @@ const DRAW: Record<string, (ctx: DrawContext) => ReactNode> = {
       ))}
     </>
   ),
+  // ----- Keepsakes: small things that stand on the shelf -----
+  keepPhoto: () => (
+    <>
+      <Rect x="14" y="22" width="72" height="74" rx="5" fill={C.woodDark} />
+      <Rect x="21" y="29" width="58" height="60" fill={C.cream} />
+      <Circle cx="40" cy="52" r="9" fill={C.coral} />
+      <Circle cx="60" cy="50" r="9" fill={C.teal} />
+      <Path d="M26 89c0-14 6-22 14-22s14 8 14 22zM46 89c0-14 6-24 14-24s14 10 14 24z" fill={C.indigo} />
+    </>
+  ),
+  keepPlanter: () => (
+    <>
+      <Path d="M30 62h40l-5 34H35z" fill={C.marigoldDark} />
+      <Rect x="26" y="56" width="48" height="9" rx="3" fill={C.marigold} />
+      <Path d="M50 58V30" stroke={C.leafDark} strokeWidth={4} strokeLinecap="round" />
+      <Path d="M50 44c-14-2-20-12-18-22 12 2 18 10 18 22zM50 36c12-2 18-10 16-20-12 2-16 9-16 20zM50 54c-10 0-16-6-16-14 10 0 16 6 16 14z" fill={C.leaf} />
+    </>
+  ),
+  keepLamp: () => (
+    <>
+      <Circle cx="50" cy="40" r="34" fill={C.marigold} opacity={0.22} />
+      <Path d="M30 44 40 14h20l10 30z" fill={C.marigold} />
+      <Rect x="47" y="44" width="6" height="40" fill={C.metalDark} />
+      <Rect x="32" y="84" width="36" height="12" rx="5" fill={C.metalDark} />
+    </>
+  ),
+  keepTrophy: () => (
+    <>
+      <Path d="M30 14h40v20c0 14-9 24-20 24S30 48 30 34z" fill={C.marigold} />
+      <Path d="M30 20H16c0 14 6 22 16 22M70 20h14c0 14-6 22-16 22" stroke={C.marigoldDark} strokeWidth={5} fill="none" />
+      <Rect x="45" y="56" width="10" height="18" fill={C.marigoldDark} />
+      <Rect x="28" y="74" width="44" height="22" rx="4" fill={C.woodDark} />
+      <Path d="M44 28l4 8 9-12" stroke={C.white} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </>
+  ),
+  keepJar: () => (
+    <>
+      <Rect x="34" y="20" width="32" height="10" rx="3" fill={C.metalDark} />
+      <Path d="M28 40a10 10 0 0 1 10-10h24a10 10 0 0 1 10 10v46a10 10 0 0 1-10 10H38a10 10 0 0 1-10-10z" fill={C.glass} stroke={C.metal} strokeWidth={3} />
+      <Circle cx="42" cy="82" r="8" fill={C.marigold} />
+      <Circle cx="58" cy="80" r="8" fill={C.marigoldDark} />
+      <Circle cx="50" cy="68" r="8" fill={C.marigold} />
+      <Circle cx="44" cy="56" r="7" fill={C.marigoldDark} />
+    </>
+  ),
+  keepJournals: () => (
+    <>
+      <Rect x="18" y="76" width="64" height="20" rx="3" fill={C.indigo} />
+      <Rect x="22" y="58" width="58" height="18" rx="3" fill={C.coral} />
+      <Rect x="16" y="40" width="62" height="18" rx="3" fill={C.teal} />
+      <Rect x="24" y="24" width="52" height="16" rx="3" fill={C.marigold} />
+      <Path d="M22 86h10M26 67h10M20 49h10M28 32h10" stroke={C.white} strokeWidth={3} strokeLinecap="round" opacity={0.8} />
+    </>
+  ),
   blackboard: () => (
     <>
       {shadow(50, 40)}

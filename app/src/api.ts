@@ -114,6 +114,8 @@ export const api = {
     request<{ ok: boolean }>("POST", "/devices/push-token", { token, platform }),
   /** One small thing done right now for a need that is running low. */
   nudge: (id: string, need: NeedKey) => request<CreateNudgeResponse>("POST", `/characters/${id}/nudges`, { need }),
+  /** Takes an offered trait to heart, or sets it aside for good. */
+  answerTrait: (id: string, key: string, accept: boolean) => request<{ traits: string[] }>("POST", `/characters/${id}/traits`, { key, accept }),
   /** Ends this life early; the device is then free to start a new one. */
   abandon: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/abandon`),
   pause: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/pause`),

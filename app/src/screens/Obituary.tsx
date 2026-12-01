@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import type { CauseOfDeath, Character, ObituaryResponse } from "@sim/shared";
 import { api } from "../api";
+import { SceneProp } from "../art/SceneProps";
 import { Avatar } from "../components/Avatar";
 import { Button, Card, SectionTitle } from "../components/ui";
 import { colors, fonts, radius, space } from "../theme";
@@ -10,6 +11,8 @@ interface Props {
   character: Character;
   onNewLife: () => void;
 }
+
+const KEEPSAKE_ART: Record<string, string> = { photo: "keepPhoto", planter: "keepPlanter", lamp: "keepLamp", trophy: "keepTrophy", coin_jar: "keepJar", journals: "keepJournals" };
 
 const CAUSE_LABEL: Record<CauseOfDeath["category"], string> = {
   old_age: "Old age",
@@ -55,6 +58,8 @@ export function Obituary({ character, onNewLife }: Props) {
   }
 
   const { endingSummary: summary, causeOfDeath, ageAtDeath } = data;
+  const keepsakes = data.keepsakes ?? [];
+  const traits = data.traits ?? [];
   return (
     <View style={{ gap: space.md }} testID="obituary">
       <View style={styles.hero}>
@@ -95,6 +100,28 @@ export function Obituary({ character, onNewLife }: Props) {
           </View>
         ))}
       </Card>
+
+      {(keepsakes.length > 0 || traits.length > 0) && (
+        <Card>
+          <SectionTitle>What they kept</SectionTitle>
+          {traits.length > 0 && (
+            <Text style={styles.body} testID="obituary-traits">
+              Known as: {traits.join(", ")}.
+            </Text>
+          )}
+          {keepsakes.map((k) => (
+            <View key={k.key} style={styles.moment} testID="obituary-keepsake">
+              <SceneProp name={KEEPSAKE_ART[k.kind] ?? "keepJar"} size={30} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.momentTitle}>{k.name}</Text>
+                <Text style={styles.momentText}>
+                  Day {k.day + 1} · {k.from}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </Card>
+      )}
 
       <Card>
         <SectionTitle>In numbers</SectionTitle>

@@ -232,6 +232,11 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
       people={now.people}
       want={now.want}
       fear={now.fear}
+      mind={now.status === "deceased" ? undefined : now.mind}
+      onTrait={async (key, accept) => {
+        await api.answerTrait(id, key, accept);
+        await refreshRef.current();
+      }}
     />
   );
 
@@ -312,6 +317,8 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           effect={effect?.kind ?? null}
           lowCash={now.lowCash}
           firstMorning={simMinutes < LIFE_STARTS_AT_MINUTES + 60}
+          keepsakes={now.keepsakes}
+          traits={now.mind.traits.map((t) => t.key)}
           visitor={visitor}
           topInset={effect || paused ? 104 : 78}
         />

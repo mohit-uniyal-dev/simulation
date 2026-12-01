@@ -1,0 +1,217 @@
+import type {
+  Character,
+  CurrentActivity,
+  Decision,
+  DecisionConsequence,
+  LifeFacts,
+  Needs,
+  PlanBlock,
+} from "@sim/shared";
+import type { Queryable } from "./db";
+import type { EngineEvent, EngineState } from "./engine/engine";
+import { json, toCharacter } from "./repo";
+import type { NewDecision, StateSnapshot } from "./repo-sim";
+
+/**
+ * Single-statement writes for the hot paths. Each function is one network round trip
+ * and one atomic statement, however many rows it touches.
+ */
+
+/** An event row to insert. `applied` is false for plan events whose effects are still to come. */
+export type EventRow = EngineEvent & { id: string; applied: boolean };
+
+const EVENT_COLUMNS =
+  "id, character_id, sim_minutes, sim_day, activity_type, scene_key, location, with_npc_ids, title, narrative, stat_deltas, importance, kind, decision_id, applied";
+
+/** INSERT ... SELECT for a JSON array of events passed as parameter `$n`; the character id is `$1`. */
+const insertEventsSql = (n: number) =>
+  `INSERT INTO events (${EVENT_COLUMNS})
+   SELECT x.id, $1::uuid, x.sim_minutes, x.sim_day, x.activity_type, x.scene_key, x.location, x.with_npc_ids,
+          x.title, x.narrative, x.stat_deltas, x.importance, x.kind, x.decision_id, x.applied
+   FROM jsonb_to_recordset($${n}::jsonb) AS x(id uuid, sim_minutes int, sim_day int, activity_type text, scene_key text,
+     location text, with_npc_ids jsonb, title text, narrative text, stat_deltas jsonb, importance int, kind text,
+     decision_id uuid, applied boolean)`;
+
+const eventRecords = (events: EventRow[]) =>
+  events.map((e) => ({
+    id: e.id,
+    sim_minutes: e.simMinutes,
+    sim_day: Math.floor(e.simMinutes / 1440),
+    activity_type: e.activityType,
+    scene_key: e.sceneKey,
+    location: e.location,
+    with_npc_ids: e.withNpcIds,
+    title: e.title,
+    narrative: e.narrative,
+    stat_deltas: e.statDeltas,
+    importance: e.importance,
+    kind: e.kind,
+    decision_id: e.decisionId,
+    applied: e.applied,
+  }));
+
+export interface AdvanceWrites {
+  state: EngineState;
+  /** A day plan created during this advance, if any. */
+  plan: { simDay: number; source: "llm" | "template"; blocks: PlanBlock[]; createdAt: Date } | null;
+  newDecisions: (NewDecision & { id: string })[];
+  events: EventRow[];
+  resolvedDecisions: { id: string; optionId: string; consequence: DecisionConsequence }[];
+  appliedEventIds: string[];
+}
+
+/** Stores everything one advance of the simulation produced. */
+export async function persistAdvance(q: Queryable, characterId: string, w: AdvanceWrites) {
+  const s = w.state;
+  await q.query(
+    `WITH st AS (
+       UPDATE sim_states SET last_advanced_sim_minutes = $2, current_activity = $3::jsonb, needs = $4::jsonb,
+         money = $5, health_risk = $6, low_needs_streak_days = $7 WHERE character_id = $1::uuid
+     ), pl AS (
+       INSERT INTO day_plans (character_id, sim_day, source, blocks, created_at)
+       SELECT $1::uuid, x.sim_day, x.source, x.blocks, x.created_at
+       FROM jsonb_to_recordset($8::jsonb) AS x(sim_day int, source text, blocks jsonb, created_at timestamptz)
+     ), nd AS (
+       INSERT INTO decisions (id, character_id, sim_day, prompt, options, default_option_id,
+         created_at_sim_minutes, expires_at_sim_minutes, status)
+       SELECT x.id, $1::uuid, x.sim_day, x.prompt, x.options, x.default_option_id,
+         x.created_at_sim_minutes, x.expires_at_sim_minutes, 'pending'
+       FROM jsonb_to_recordset($9::jsonb) AS x(id uuid, sim_day int, prompt text, options jsonb,
+         default_option_id text, created_at_sim_minutes int, expires_at_sim_minutes int)
+     ), ev AS (
+       ${insertEventsSql(10)}
+     ), rd AS (
+       UPDATE decisions d SET status = 'expired_auto', chosen_option_id = x.option_id, consequence = x.consequence
+       FROM jsonb_to_recordset($11::jsonb) AS x(id uuid, option_id text, consequence jsonb)
+       WHERE d.id = x.id
+     ), ap AS (
+       UPDATE events e SET applied = true
+       WHERE e.id IN (SELECT (jsonb_array_elements_text($12::jsonb))::uuid)
+     )
+     SELECT 1 AS ok`,
+    [
+      characterId,
+      s.lastAdvancedSimMinutes,
+      json(s.currentActivity),
+      json(s.needs),
+      s.money,
+      s.healthRisk,
+      s.lowNeedsStreakDays,
+      json(
+        w.plan
+          ? [{ sim_day: w.plan.simDay, source: w.plan.source, blocks: w.plan.blocks, created_at: w.plan.createdAt.toISOString() }]
+          : [],
+      ),
+      json(
+        w.newDecisions.map((d) => ({
+          id: d.id,
+          sim_day: d.simDay,
+          prompt: d.prompt,
+          options: d.options,
+          default_option_id: d.defaultOptionId,
+          created_at_sim_minutes: d.createdAtSimMinutes,
+          expires_at_sim_minutes: d.expiresAtSimMinutes,
+        })),
+      ),
+      json(eventRecords(w.events)),
+      json(w.resolvedDecisions.map((d) => ({ id: d.id, option_id: d.optionId, consequence: d.consequence }))),
+      json(w.appliedEventIds),
+    ],
+  );
+}
+
+export interface ChoiceWrites {
+  decision: Decision;
+  optionId: string;
+  consequence: DecisionConsequence;
+  needs: Needs;
+  money: number;
+  healthRisk: number;
+  currentActivity: CurrentActivity | null;
+  facts: LifeFacts;
+  npcDeltas: { id: string; delta: number }[];
+  events: EventRow[];
+}
+
+/** Stores the outcome of a decision the player made. */
+export async function persistChoice(q: Queryable, characterId: string, w: ChoiceWrites) {
+  await q.query(
+    `WITH d AS (
+       UPDATE decisions SET status = 'chosen', chosen_option_id = $2, consequence = $3::jsonb WHERE id = $4::uuid
+     ), st AS (
+       UPDATE sim_states SET needs = $5::jsonb, money = $6, health_risk = $7, current_activity = $8::jsonb
+       WHERE character_id = $1::uuid
+     ), f AS (
+       UPDATE life_stories SET facts = $9::jsonb WHERE character_id = $1::uuid
+     ), n AS (
+       UPDATE npcs p SET affinity = GREATEST(-100, LEAST(100, p.affinity + x.delta))
+       FROM jsonb_to_recordset($10::jsonb) AS x(id uuid, delta int)
+       WHERE p.id = x.id AND p.character_id = $1::uuid
+     ), ev AS (
+       ${insertEventsSql(11)}
+     )
+     SELECT 1 AS ok`,
+    [
+      characterId,
+      w.optionId,
+      json(w.consequence),
+      w.decision.id,
+      json(w.needs),
+      w.money,
+      w.healthRisk,
+      json(w.currentActivity),
+      json(w.facts),
+      json(w.npcDeltas),
+      json(eventRecords(w.events)),
+    ],
+  );
+}
+
+/** Saves narration for several events at once. */
+export async function setNarratives(q: Queryable, items: { id: string; text: string }[]) {
+  if (items.length === 0) return;
+  await q.query(
+    `UPDATE events e SET narrative = x.text
+     FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, text text) WHERE e.id = x.id`,
+    [json(items)],
+  );
+}
+
+/** Records an absence, extending the unread recap if there is one. */
+export async function upsertPendingRecap(
+  q: Queryable,
+  recapId: string,
+  characterId: string,
+  fromDay: number,
+  toDay: number,
+  before: StateSnapshot,
+  after: StateSnapshot,
+  now: Date,
+) {
+  await q.query(
+    `WITH u AS (
+       UPDATE recaps SET to_sim_day = $4, state_after = $6::jsonb
+       WHERE character_id = $2::uuid AND seen = false RETURNING id
+     )
+     INSERT INTO recaps (id, character_id, from_sim_day, to_sim_day, state_before, state_after, created_at)
+     SELECT $1::uuid, $2::uuid, $3, $4, $5::jsonb, $6::jsonb, $7::timestamptz
+     WHERE NOT EXISTS (SELECT 1 FROM u)`,
+    [recapId, characterId, fromDay, toDay, json(before), json(after), now.toISOString()],
+  );
+}
+
+/** Moves the simulation start back, as if real time had passed. Returns null if the character is not this user's. */
+export async function shiftSimStart(
+  q: Queryable,
+  characterId: string,
+  userId: string,
+  realMs: number,
+): Promise<Character | null> {
+  const rows = await q.query(
+    `UPDATE characters SET sim_started_at = sim_started_at - ($3::double precision * interval '1 millisecond')
+     WHERE id = $1::uuid AND user_id = $2::uuid AND sim_started_at IS NOT NULL
+     RETURNING *`,
+    [characterId, userId, realMs],
+  );
+  return rows[0] ? toCharacter(rows[0]) : null;
+}

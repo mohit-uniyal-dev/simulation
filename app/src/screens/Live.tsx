@@ -61,8 +61,8 @@ export function Live({ character, onNewLife, timeSkip, onDemoPreset }: Props) {
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      const fresh = await api.now(id);
-      const page = await api.timeline(id);
+      // In parallel: the server serialises them per character, so this costs one wait, not two.
+      const [fresh, page] = await Promise.all([api.now(id), api.timeline(id)]);
       fetchedAt.current = Date.now();
       setNow(fresh);
       setEvents(page.events);

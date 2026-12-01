@@ -86,6 +86,8 @@ export interface GatewayOptions {
   /** Model name used for pricing and logging. */
   model?: string;
   caps?: Partial<Record<AiContractName, number>>;
+  /** When false, the usage log is written in the background instead of delaying the response. Default true. */
+  awaitUsageLog?: boolean;
 }
 
 /**
@@ -100,6 +102,7 @@ export class LlmGateway {
   private now: () => Date;
   private model: string;
   private caps: Record<AiContractName, number>;
+  private awaitUsageLog: boolean;
 
   constructor(
     readonly provider: LlmProvider,
@@ -110,6 +113,7 @@ export class LlmGateway {
     this.now = opts.now ?? (() => new Date());
     this.model = opts.model ?? config.llmModel;
     this.caps = { ...DAILY_LLM_CAPS, ...opts.caps };
+    this.awaitUsageLog = opts.awaitUsageLog ?? true;
   }
 
   async call<N extends AiContractName>(
@@ -120,7 +124,7 @@ export class LlmGateway {
     const instructions = CONTRACT_INSTRUCTIONS[name];
     if (!instructions) throw new Error(`No prompt defined for ${name}`);
 
-    if (this.usage && meta.userId) {
+    if (this.usage && meta.userId && Number.isFinite(this.caps[name])) {
       const since = new Date(this.now().getTime() - DAY_MS);
       const used = await this.usage.countSince(meta.userId, name, since);
       if (used >= this.caps[name]) throw new BudgetExceededError(name);
@@ -158,7 +162,7 @@ export class LlmGateway {
 
       const inputTokens = usage?.inputTokens ?? estimateTokens(system + user);
       const outputTokens = usage?.outputTokens ?? estimateTokens(text);
-      await this.usage?.record({
+      const logged = this.usage?.record({
         ...meta,
         contract: name,
         provider: this.provider.name,
@@ -170,6 +174,8 @@ export class LlmGateway {
         ok: result !== undefined,
         at: this.now(),
       });
+      if (this.awaitUsageLog) await logged;
+      else logged?.catch((err) => this.log(`usage log failed: ${err instanceof Error ? err.message : err}`));
 
       if (result !== undefined) {
         this.log(`llm ${name} ok attempt=${attempt} in=${inputTokens} out=${outputTokens}`);

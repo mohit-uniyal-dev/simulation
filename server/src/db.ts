@@ -48,7 +48,9 @@ export function pgPoolConfig(
   const ssl =
     mode === "disable" ? false : mode === "verify" ? { rejectUnauthorized: true, ca: caCert } : { rejectUnauthorized: false };
   // Free hosted databases allow few connections; this app needs very few.
-  return { connectionString, ssl, max: 5 };
+  // Connections are kept open between requests: opening one (TCP, TLS, login) costs
+  // several round trips, which dominates response time when the database is far away.
+  return { connectionString, ssl, max: 6, idleTimeoutMillis: 10 * 60_000, keepAlive: true };
 }
 
 function pgDb(connectionString: string): Db {

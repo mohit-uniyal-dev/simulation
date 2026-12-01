@@ -25,6 +25,7 @@ import {
   type Character,
   type DemoPreset,
   type Traits,
+  type User,
 } from "@sim/shared";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
@@ -89,7 +90,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(cors, { origin: deps.corsOrigins?.length ? deps.corsOrigins : true });
 
   // Each request carries the device id of the browser or phone it came from.
-  const requestContext = new AsyncLocalStorage<{ deviceId?: string }>();
+  const requestContext = new AsyncLocalStorage<{ deviceId?: string; user?: Promise<User> }>();
   app.addHook("onRequest", (req, _reply, done) => {
     const header = req.headers["x-device-id"];
     const deviceId = typeof header === "string" && DEVICE_ID.test(header) ? header : undefined;
@@ -120,15 +121,35 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   );
 
   // Identity stub: one user per device id. Real auth replaces this later.
-  const currentUser = () => repo.ensureUser(db, requestContext.getStore()?.deviceId, now());
+  // The user row is read at most once per request; pass `fresh` to read it again.
+  const currentUser = (fresh = false): Promise<User> => {
+    const store = requestContext.getStore();
+    if (!store) return repo.ensureUser(db, undefined, now());
+    if (fresh || !store.user) store.user = repo.ensureUser(db, store.deviceId, now());
+    return store.user;
+  };
+  // A device's user id never changes, so it is remembered and most requests need no user query at all.
+  const userIds = new Map<string, string>();
+  const currentUserId = async (): Promise<string> => {
+    const key = requestContext.getStore()?.deviceId ?? "";
+    const known = userIds.get(key);
+    if (known) return known;
+    const { id } = await currentUser();
+    userIds.set(key, id);
+    return id;
+  };
   const timeTravel = Boolean(deps.devRoutes || deps.demoMode);
 
-  async function ownedCharacter(id: string): Promise<Character> {
-    const user = await currentUser();
+  /** A well-formed character id from the URL, or 404 before any query is made. */
+  const characterId = (id: string): string => {
     if (!IdSchema.safeParse(id).success) throw new HttpError(404, "not_found", "Character not found");
-    const character = await repo.getCharacter(db, id);
+    return id;
+  };
+
+  async function ownedCharacter(id: string): Promise<Character> {
+    const [userId, character] = await Promise.all([currentUserId(), repo.getCharacter(db, characterId(id))]);
     if (!character) throw new HttpError(404, "not_found", "Character not found");
-    if (character.userId !== user.id) throw new HttpError(403, "forbidden", "Not your character");
+    if (character.userId !== userId) throw new HttpError(403, "forbidden", "Not your character");
     return character;
   }
 
@@ -155,7 +176,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (user.activeCharacterId) {
       // The active character may have died since the last read.
       await service.sync(user.activeCharacterId);
-      if ((await currentUser()).activeCharacterId) {
+      if ((await currentUser(true)).activeCharacterId) {
         throw new HttpError(409, "active_character_exists", "You already have an active character");
       }
     }
@@ -175,16 +196,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       throw err;
     }
 
-    const created = await db.tx((q) => repo.insertDraft(q, { userId: user.id, ...body }, story, now()));
+    const created = await repo.insertDraft(db, { userId: user.id, ...body }, story, now());
     return reply.status(201).send(CharacterDraftResponseSchema.parse(created));
   });
 
   app.get<IdParams>("/characters/:id", async (req) => {
-    const character = await ownedCharacter(req.params.id);
-    const fresh = await service.sync(character.id);
-    const current = (await repo.getCharacter(db, fresh.id))!;
-    const lifeStory = await repo.getLifeStory(db, character.id);
-    return CharacterDraftResponseSchema.parse({ character: current, lifeStory });
+    const bundle = await service.getBundle(characterId(req.params.id), await currentUserId());
+    return CharacterDraftResponseSchema.parse({ character: bundle.character, lifeStory: bundle.story });
   });
 
   app.post<IdParams>("/characters/:id/reroll", async (req) => {
@@ -223,52 +241,44 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.post<IdParams>("/characters/:id/confirm", async (req) => {
-    const character = await ownedCharacter(req.params.id);
-    const user = await currentUser();
+    const [character, user] = await Promise.all([ownedCharacter(req.params.id), currentUser()]);
     if (character.status !== "draft") {
       throw new HttpError(400, "bad_request", "Only a draft character can be confirmed");
     }
     if (user.activeCharacterId) {
       throw new HttpError(409, "active_character_exists", "You already have an active character");
     }
-    const active = await db.tx(async (q) => {
-      const updated = await repo.activateCharacter(q, character.id, now());
-      await repo.setActiveCharacter(q, user.id, character.id);
-      return updated;
-    });
+    const active = await repo.activateCharacter(db, character.id, user.id, now());
     return CharacterResponseSchema.parse({ character: active });
   });
 
   // ---------- Reads: each one first advances the simulation to now ----------
 
   app.get<IdParams>("/characters/:id/now", async (req) => {
-    const character = await ownedCharacter(req.params.id);
-    return NowResponseSchema.parse(await service.getNow(character.id));
+    return NowResponseSchema.parse(await service.getNow(characterId(req.params.id), await currentUserId()));
   });
 
   app.get<IdParams>("/characters/:id/timeline", async (req) => {
-    const character = await ownedCharacter(req.params.id);
     const query = TimelineQuerySchema.parse(req.query);
     return TimelineResponseSchema.parse(
-      await service.getTimeline(character.id, query.beforeSimMinutes, query.limit),
+      await service.getTimeline(characterId(req.params.id), query.beforeSimMinutes, query.limit, await currentUserId()),
     );
   });
 
   app.get<IdParams>("/characters/:id/recap", async (req, reply) => {
-    const character = await ownedCharacter(req.params.id);
-    const recap = await service.getRecap(character.id);
+    const recap = await service.getRecap(characterId(req.params.id), await currentUserId());
     if (!recap) return reply.status(204).send();
     return RecapResponseSchema.parse(recap);
   });
 
   app.get<IdParams>("/characters/:id/decisions", async (req) => {
-    const character = await ownedCharacter(req.params.id);
-    return DecisionsResponseSchema.parse({ decisions: await service.getDecisions(character.id) });
+    return DecisionsResponseSchema.parse({
+      decisions: await service.getDecisions(characterId(req.params.id), await currentUserId()),
+    });
   });
 
   app.get<IdParams>("/characters/:id/obituary", async (req) => {
-    const character = await ownedCharacter(req.params.id);
-    return ObituaryResponseSchema.parse(await service.getObituary(character.id));
+    return ObituaryResponseSchema.parse(await service.getObituary(characterId(req.params.id), await currentUserId()));
   });
 
   // ---------- Writes ----------
@@ -278,8 +288,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (!IdSchema.safeParse(req.params.id).success) {
       throw new HttpError(404, "not_found", "Decision not found");
     }
-    const user = await currentUser();
-    return ChooseDecisionResponseSchema.parse(await service.choose(req.params.id, body.optionId, user.id));
+    return ChooseDecisionResponseSchema.parse(await service.choose(req.params.id, body.optionId, await currentUserId()));
   });
 
   app.post<IdParams>("/characters/:id/pause", async (req) => {
@@ -315,28 +324,24 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         throw err;
       }
 
-      const created = await db.tx(async (q) => {
-        if (user.activeCharacterId) await repo.deleteCharacter(q, user.activeCharacterId);
-        const draft = await repo.insertDraft(
-          q,
-          { userId: user.id, name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits, avatar: preset.avatar },
-          story,
-          now(),
-        );
-        const character = await repo.activateCharacter(q, draft.character.id, now());
-        await repo.setActiveCharacter(q, user.id, character.id);
-        return { character, lifeStory: draft.lifeStory };
-      });
+      const input = { userId: user.id, name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits, avatar: preset.avatar };
+      const previous = user.activeCharacterId;
+      // One statement when there is nothing to replace; otherwise delete and insert together.
+      const created = previous
+        ? await db.tx(async (q) => {
+            await repo.deleteCharacter(q, previous);
+            return repo.insertDraft(q, input, story, now(), { activate: true });
+          })
+        : await repo.insertDraft(db, input, story, now(), { activate: true });
       return reply.status(201).send(CharacterDraftResponseSchema.parse(created));
     });
   }
 
   if (timeTravel) {
     app.post<IdParams>("/dev/characters/:id/time-travel", async (req) => {
-      const character = await ownedCharacter(req.params.id);
       const body = TimeTravelRequestSchema.parse(req.body);
       return CharacterResponseSchema.parse({
-        character: await service.timeTravel(character.id, body.realMinutes),
+        character: await service.timeTravel(characterId(req.params.id), await currentUserId(), body.realMinutes),
       });
     });
   }

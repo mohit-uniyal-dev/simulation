@@ -17,6 +17,7 @@ const gateway = new LlmGateway(provider, {
   log: (msg) => console.log(msg),
   usage: usageStore(db),
   caps: provider.name === "mock" ? UNCAPPED : undefined,
+  awaitUsageLog: false,
 });
 const devRoutes = !config.production || config.demoMode;
 const app = await buildApp({

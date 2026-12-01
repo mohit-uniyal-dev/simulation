@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ACTIVITY_TYPES,
   SCENE_KEYS,
@@ -20,11 +21,14 @@ import {
 } from "@sim/shared";
 import type { Db } from "../db";
 import { DECISION_POOL, fallbackConsequence, templateNarrative } from "../engine/content";
-import { activityAt, advance, blockAt, type EngineResult, type EngineState, type ScheduledEffect } from "../engine/engine";
+import { activityAt, advance, blockAt, type EngineEvent, type EngineState, type ScheduledEffect } from "../engine/engine";
 import { pick, seededRng } from "../engine/rng";
 import { HttpError } from "../errors";
 import { GenerationFailedError, type LlmGateway } from "../llm/gateway";
 import * as repo from "../repo";
+import type { Bundle } from "../repo";
+import * as batch from "../repo-batch";
+import type { AdvanceWrites, EventRow } from "../repo-batch";
 import * as sim from "../repo-sim";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -40,9 +44,15 @@ async function orFallback<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 
+const stored = (events: EngineEvent[]): EventRow[] => events.map((e) => ({ ...e, id: randomUUID(), applied: true }));
+
 /**
  * Lazy simulation: nothing runs until someone reads a character. Every read first
  * brings the stored state up to the present, then answers from the database.
+ *
+ * The database can be a network hop away, so each operation is planned around round
+ * trips: one joined read for the character, one parallel read for what an advance
+ * needs, and one statement to store everything it produced.
  */
 export class SimService {
   private locks = new Map<string, Promise<unknown>>();
@@ -76,69 +86,37 @@ export class SimService {
     return c.diedAtSimMinutes != null ? Math.min(minutes, c.diedAtSimMinutes) : minutes;
   }
 
-  private async load(characterId: string) {
-    const [character, story, state] = await Promise.all([
-      repo.getCharacter(this.db, characterId),
-      repo.getLifeStory(this.db, characterId),
-      repo.getSimState(this.db, characterId),
-    ]);
-    if (!character || !story || !state) throw new HttpError(404, "not_found", "Character not found");
-    return { character, story, state };
+  /** Loads a character with its story and state, checking it belongs to `ownerId` when given. */
+  private async load(characterId: string, ownerId?: string): Promise<Bundle> {
+    const bundle = await repo.loadBundle(this.db, characterId);
+    if (!bundle) throw new HttpError(404, "not_found", "Character not found");
+    if (ownerId && bundle.character.userId !== ownerId) throw new HttpError(403, "forbidden", "Not your character");
+    return bundle;
   }
 
   // ---------- Advancing ----------
 
-  /** Brings the character up to the present. Safe to call on every request. */
-  sync(characterId: string): Promise<Character> {
-    return this.withLock(characterId, () => this.syncUnlocked(characterId));
+  /** Brings the character up to the present and returns it. Safe to call on every request. */
+  sync(characterId: string, ownerId?: string): Promise<Bundle> {
+    return this.withLock(characterId, () => this.syncUnlocked(characterId, ownerId));
   }
 
-  private async syncUnlocked(characterId: string): Promise<Character> {
-    const { character, story, state } = await this.load(characterId);
-    if (character.status !== "active") return character;
+  private async syncUnlocked(characterId: string, ownerId?: string): Promise<Bundle> {
+    const bundle = await this.load(characterId, ownerId);
+    const { character, story } = bundle;
+    if (character.status !== "active") return bundle;
     const target = this.simNow(character);
-    if (target <= state.lastAdvancedSimMinutes) return character;
+    if (target <= bundle.state.lastAdvancedSimMinutes) return bundle;
 
-    const fromDay = simDayOf(state.lastAdvancedSimMinutes);
+    const fromDay = simDayOf(bundle.state.lastAdvancedSimMinutes);
     const targetDay = simDayOf(target);
     const targetDayStart = targetDay * SIM_MINUTES_PER_DAY;
-    const before = { needs: state.needs, money: state.money };
-    let current: EngineState = state;
-    let skipped = 0;
 
-    // Pass 1: everything before today. Days nobody watched have no plan and use the routine.
-    if (current.lastAdvancedSimMinutes < targetDayStart) {
-      const result = await this.run(character, story, current, targetDayStart);
-      if (result.death) return (await repo.getCharacter(this.db, characterId))!;
-      current = result.state;
-      skipped += result.skippedDays;
-    }
-
-    // Pass 2: today. This is the only day that gets a generated plan.
-    const plans = await sim.getDayPlans(this.db, characterId, targetDay, targetDay);
-    if (!plans.has(targetDay)) await this.createPlan(character, story, current, targetDay, target);
-    const result = await this.run(character, story, current, target);
-    if (result.death) return (await repo.getCharacter(this.db, characterId))!;
-
-    if (skipped > 1) {
-      const after = { needs: result.state.needs, money: result.state.money };
-      await sim.upsertPendingRecap(this.db, characterId, fromDay, targetDay - 1, before, after, this.now());
-    }
-    return character;
-  }
-
-  /** Runs the pure engine over [state.lastAdvanced, target) and stores the outcome. */
-  private async run(
-    character: Character,
-    story: LifeStory,
-    state: EngineState,
-    target: number,
-  ): Promise<EngineResult> {
-    const id = character.id;
+    // Everything the engine needs, in one parallel round trip.
     const [plans, pendingEvents, dueDecisions] = await Promise.all([
-      sim.getDayPlans(this.db, id, simDayOf(state.lastAdvancedSimMinutes), simDayOf(target)),
-      sim.getUnappliedEvents(this.db, id, target),
-      sim.getDueDecisions(this.db, id, target),
+      sim.getDayPlans(this.db, characterId, fromDay, targetDay),
+      sim.getUnappliedEvents(this.db, characterId, target),
+      sim.getDueDecisions(this.db, characterId, target),
     ]);
     const scheduled: ScheduledEffect[] = [
       ...pendingEvents.map((e) => ({
@@ -156,42 +134,81 @@ export class SimService {
       })),
     ];
 
-    const result = advance({
-      characterId: id,
-      name: character.name,
-      startAgeYears: character.startAgeYears,
-      riskTolerance: character.traits.riskTolerance,
-      state,
-      target,
-      routine: story.routineTemplate,
-      plans,
-      scheduled,
-    });
+    const before = { needs: bundle.state.needs, money: bundle.state.money };
+    const writes: AdvanceWrites = {
+      state: bundle.state,
+      plan: null,
+      newDecisions: [],
+      events: [],
+      resolvedDecisions: [],
+      appliedEventIds: [],
+    };
+    let skipped = 0;
+    let death: ReturnType<typeof advance>["death"] = null;
 
-    await this.db.tx(async (q) => {
-      await sim.saveSimState(q, id, result.state);
-      for (const event of result.events) await sim.insertEvent(q, id, event);
-      for (const d of result.resolvedDecisions) {
-        await sim.resolveDecision(q, d.id, "expired_auto", d.optionId, d.consequence);
+    const step = (until: number, effects: ScheduledEffect[]) => {
+      const result = advance({
+        characterId,
+        name: character.name,
+        startAgeYears: character.startAgeYears,
+        riskTolerance: character.traits.riskTolerance,
+        state: writes.state,
+        target: until,
+        routine: story.routineTemplate,
+        plans,
+        scheduled: effects,
+      });
+      writes.state = result.state;
+      writes.events.push(...stored(result.events));
+      writes.resolvedDecisions.push(...result.resolvedDecisions);
+      writes.appliedEventIds.push(...result.appliedEventIds);
+      skipped += result.skippedDays;
+      death = result.death;
+    };
+
+    // Pass 1: everything before today. Days nobody watched have no plan and use the routine.
+    if (writes.state.lastAdvancedSimMinutes < targetDayStart) {
+      step(targetDayStart, scheduled.filter((s) => s.atSimMinutes < targetDayStart));
+    }
+
+    // Pass 2: today. This is the only day that gets a generated plan.
+    if (!death) {
+      if (!plans.has(targetDay)) {
+        const made = await this.makePlan(character, story, writes.state, targetDay, target);
+        plans.set(targetDay, made.blocks);
+        writes.plan = { simDay: targetDay, source: made.source, blocks: made.blocks, createdAt: this.now() };
+        writes.newDecisions = made.decisions;
+        // Nothing created here takes effect before `target`, so the engine does not need to see it yet.
+        writes.events.push(...made.events);
       }
-      await sim.markEventsApplied(q, result.appliedEventIds);
-      if (result.death) await sim.markDeceased(q, character, result.death.atSimMinutes, result.death.cause);
-    });
-    return result;
+      step(target, scheduled.filter((s) => s.atSimMinutes >= targetDayStart));
+    }
+
+    const finalDeath = death as ReturnType<typeof advance>["death"];
+    if (finalDeath) {
+      await this.db.tx(async (q) => {
+        await batch.persistAdvance(q, characterId, writes);
+        await sim.markDeceased(q, character, finalDeath.atSimMinutes, finalDeath.cause);
+      });
+      return this.load(characterId);
+    }
+
+    const after = { needs: writes.state.needs, money: writes.state.money };
+    await Promise.all([
+      batch.persistAdvance(this.db, characterId, writes),
+      skipped > 1
+        ? batch.upsertPendingRecap(this.db, randomUUID(), characterId, fromDay, targetDay - 1, before, after, this.now())
+        : null,
+    ]);
+    return { character, story, state: { ...writes.state, characterId } };
   }
 
-  /** Creates today's plan: from the LLM when available and under the cap, otherwise from the routine. */
-  private async createPlan(
-    character: Character,
-    story: LifeStory,
-    state: EngineState,
-    simDay: number,
-    nowMinutes: number,
-  ) {
+  /** Builds today's plan: from the LLM when available and under the cap, otherwise from the routine. */
+  private async makePlan(character: Character, story: LifeStory, state: EngineState, simDay: number, nowMinutes: number) {
     const id = character.id;
     const dayStart = simDay * SIM_MINUTES_PER_DAY;
-    const npcs = await sim.getNpcs(this.db, id);
-    const [weeks, recent] = await Promise.all([
+    const [npcs, weeks, recent] = await Promise.all([
+      sim.getNpcs(this.db, id),
       sim.getRecentMemories(this.db, id, "week", 2),
       sim.getNotableEvents(this.db, id, Math.max(0, simDay - 3), simDay, 2, 6),
     ]);
@@ -236,12 +253,14 @@ export class SimService {
       withNpcIds: b.withNpcIds.filter((npcId) => knownNpcs.has(npcId)),
     }));
 
-    await this.db.tx(async (q) => {
-      await sim.insertDayPlan(q, id, simDay, generated ? "llm" : "template", blocks, this.now());
-      for (const d of plan.decisions) {
-        // Anything scheduled for earlier today is moved to now, so the player still sees it.
+    return {
+      source: generated ? ("llm" as const) : ("template" as const),
+      blocks,
+      // Anything scheduled for earlier today is moved to now, so the player still sees it.
+      decisions: plan.decisions.map((d) => {
         const createdAt = Math.max(dayStart + d.atMin, nowMinutes);
-        await sim.insertDecision(q, {
+        return {
+          id: randomUUID(),
           characterId: id,
           simDay,
           prompt: d.prompt,
@@ -249,38 +268,38 @@ export class SimService {
           defaultOptionId: d.defaultOptionId,
           createdAtSimMinutes: createdAt,
           expiresAtSimMinutes: createdAt + d.expiresAfterMin,
-        });
-      }
-      for (const e of plan.notableEvents) {
+        };
+      }),
+      events: plan.notableEvents.map((e): EventRow => {
         const at = Math.max(dayStart + e.atMin, nowMinutes);
         const block = blockAt(blocks, at % SIM_MINUTES_PER_DAY);
-        await sim.insertEvent(
-          q,
-          id,
-          {
-            simMinutes: at,
-            activityType: block.activityType,
-            sceneKey: block.sceneKey,
-            location: block.location,
-            withNpcIds: block.withNpcIds,
-            title: e.title,
-            narrative: null,
-            statDeltas: e.statDeltas,
-            importance: e.importance,
-            kind: "notable",
-            decisionId: null,
-          },
-          false,
-        );
-      }
-    });
+        return {
+          id: randomUUID(),
+          applied: false,
+          simMinutes: at,
+          activityType: block.activityType,
+          sceneKey: block.sceneKey,
+          location: block.location,
+          withNpcIds: block.withNpcIds,
+          title: e.title,
+          narrative: null,
+          statDeltas: e.statDeltas,
+          importance: e.importance,
+          kind: "notable",
+          decisionId: null,
+        };
+      }),
+    };
   }
 
   // ---------- Reads ----------
 
-  async getNow(characterId: string): Promise<NowResponse> {
-    await this.sync(characterId);
-    const { character, story, state } = await this.load(characterId);
+  async getBundle(characterId: string, ownerId: string): Promise<Bundle> {
+    return this.sync(characterId, ownerId);
+  }
+
+  async getNow(characterId: string, ownerId?: string): Promise<NowResponse> {
+    const { character, story, state } = await this.sync(characterId, ownerId);
     const simMinutes = this.simNow(character);
     const simDay = simDayOf(simMinutes);
     const living = character.status === "active" || character.status === "paused";
@@ -306,15 +325,19 @@ export class SimService {
     };
   }
 
-  async getDecisions(characterId: string): Promise<Decision[]> {
-    const character = await this.sync(characterId);
+  async getDecisions(characterId: string, ownerId?: string): Promise<Decision[]> {
+    const { character } = await this.sync(characterId, ownerId);
     if (character.status === "deceased" || character.status === "draft") return [];
     return sim.getOpenDecisions(this.db, characterId, this.simNow(character));
   }
 
-  async getTimeline(characterId: string, beforeSimMinutes: number | undefined, limit: number): Promise<TimelineResponse> {
-    await this.sync(characterId);
-    const { character, story } = await this.load(characterId);
+  async getTimeline(
+    characterId: string,
+    beforeSimMinutes: number | undefined,
+    limit: number,
+    ownerId?: string,
+  ): Promise<TimelineResponse> {
+    const { character, story } = await this.sync(characterId, ownerId);
     const simNow = this.simNow(character);
     const upTo = beforeSimMinutes === undefined ? simNow : Math.min(simNow, beforeSimMinutes - 1);
 
@@ -324,15 +347,16 @@ export class SimService {
 
     if (missing.length > 0) {
       // One batched call for the newest moments; the rest get a template sentence.
-      const batch = missing.slice(0, 10);
-      const npcNames = new Map((await sim.getNpcs(this.db, characterId)).map((n) => [n.id, n.name]));
+      const batchOfTen = missing.slice(0, 10);
+      const needNames = batchOfTen.some((e) => e.withNpcIds.length > 0);
+      const npcNames = new Map((needNames ? await sim.getNpcs(this.db, characterId) : []).map((n) => [n.id, n.name]));
       const narrated = await orFallback(() =>
         this.gateway.call(
           "NarrateMoment",
           {
             name: character.name,
             facts: story.facts,
-            events: batch.map((e) => ({
+            events: batchOfTen.map((e) => ({
               id: e.id,
               title: e.title,
               activityType: e.activityType,
@@ -346,8 +370,11 @@ export class SimService {
       const texts = new Map(narrated?.narratives.map((n) => [n.id, n.text]));
       for (const e of missing) {
         e.narrative = texts.get(e.id) ?? templateNarrative(character.name, e.title, e.location);
-        await sim.setNarrative(this.db, e.id, e.narrative);
       }
+      await batch.setNarratives(
+        this.db,
+        missing.map((e) => ({ id: e.id, text: e.narrative! })),
+      );
     }
 
     return {
@@ -357,12 +384,11 @@ export class SimService {
   }
 
   /** The "while you were away" recap. Delivered once, then marked as seen. */
-  async getRecap(characterId: string): Promise<RecapResponse | null> {
-    const character = await this.sync(characterId);
+  async getRecap(characterId: string, ownerId?: string): Promise<RecapResponse | null> {
+    const { character, story } = await this.sync(characterId, ownerId);
     return this.withLock(characterId, async () => {
       const recap = await sim.getUnseenRecap(this.db, characterId);
       if (!recap) return null;
-      const { story } = await this.load(characterId);
       const events = await sim.getNotableEvents(this.db, characterId, recap.fromSimDay, recap.toSimDay, 3, 30);
       const resolvedEvents = events.map((e) => ({ simDay: e.simDay, title: e.title }));
 
@@ -384,10 +410,12 @@ export class SimService {
       );
       const content = generated ?? templateRecap(character.name, recap.fromSimDay, recap.toSimDay, resolvedEvents);
 
-      for (const memory of content.weekMemories) {
-        await sim.insertMemory(this.db, characterId, "week", recap.fromSimDay, recap.toSimDay, memory);
-      }
-      await sim.markRecapSeen(this.db, recap.id, content.headline, content.highlights);
+      await Promise.all([
+        sim.markRecapSeen(this.db, recap.id, content.headline, content.highlights),
+        ...content.weekMemories.map((memory) =>
+          sim.insertMemory(this.db, characterId, "week", recap.fromSimDay, recap.toSimDay, memory),
+        ),
+      ]);
       return {
         headline: content.headline,
         highlights: content.highlights,
@@ -398,8 +426,8 @@ export class SimService {
   }
 
   /** Generated once after death, then served from the character row. */
-  async getObituary(characterId: string): Promise<ObituaryResponse> {
-    await this.sync(characterId);
+  async getObituary(characterId: string, ownerId?: string): Promise<ObituaryResponse> {
+    await this.sync(characterId, ownerId);
     return this.withLock(characterId, async () => {
       const { character, story } = await this.load(characterId);
       if (character.status !== "deceased" || !character.causeOfDeath || character.diedAtSimMinutes == null) {
@@ -448,12 +476,10 @@ export class SimService {
   async choose(decisionId: string, optionId: string, userId: string) {
     const found = await sim.getDecision(this.db, decisionId);
     if (!found) throw new HttpError(404, "not_found", "Decision not found");
-    const owner = await repo.getCharacter(this.db, found.characterId);
-    if (!owner || owner.userId !== userId) throw new HttpError(403, "forbidden", "Not your decision");
 
     return this.withLock(found.characterId, async () => {
-      await this.syncUnlocked(found.characterId);
-      const { character, story, state } = await this.load(found.characterId);
+      // Advancing first matters: the decision may have expired since the player saw it.
+      const { character, story, state } = await this.syncUnlocked(found.characterId, userId);
       if (character.status === "deceased") {
         throw new HttpError(409, "character_deceased", "This character's life has ended");
       }
@@ -461,7 +487,11 @@ export class SimService {
         throw new HttpError(400, "bad_request", "Resume the simulation before making a decision");
       }
       const simNow = this.simNow(character);
-      const decision = (await sim.getDecision(this.db, decisionId))!;
+      const [fresh, npcs] = await Promise.all([
+        sim.getDecision(this.db, decisionId),
+        sim.getNpcs(this.db, character.id),
+      ]);
+      const decision = fresh!;
       if (
         decision.status !== "pending" ||
         decision.expiresAtSimMinutes <= simNow ||
@@ -472,7 +502,6 @@ export class SimService {
       const option = decision.options.find((o) => o.id === optionId);
       if (!option) throw new HttpError(400, "bad_request", "Unknown option");
 
-      const npcs = await sim.getNpcs(this.db, character.id);
       const generated = await orFallback(() =>
         this.gateway.call(
           "ResolveDecision",
@@ -494,95 +523,101 @@ export class SimService {
 
       const needs = { ...state.needs };
       for (const k of NEED_KEYS) needs[k] = clamp(needs[k] + (consequence.statDeltas[k] ?? 0), 0, 100);
-      const next: EngineState = {
+      const next: SimState = {
         ...state,
         needs,
         money: state.money + Math.round(consequence.statDeltas.money ?? 0),
         healthRisk: clamp(state.healthRisk + consequence.healthRiskDelta, 0, 1),
         currentActivity: consequence.fatal ? null : state.currentActivity,
       };
-      const facts = { ...story.facts, ...dropUndefined(consequence.factChanges) };
       const knownNpcs = new Set(npcs.map((n) => n.id));
-
-      await this.db.tx(async (q) => {
-        await sim.resolveDecision(q, decision.id, "chosen", optionId, consequence);
-        await sim.saveSimState(q, character.id, next);
-        await sim.updateFacts(q, character.id, facts);
-        for (const d of consequence.npcAffinityDeltas) {
-          if (knownNpcs.has(d.npcId)) await sim.addNpcAffinity(q, d.npcId, character.id, d.delta);
-        }
-        await sim.insertEvent(q, character.id, {
+      const blank = { activityType: null, sceneKey: null, location: null, withNpcIds: [], importance: 4 };
+      const events: EngineEvent[] = [
+        {
+          ...blank,
           simMinutes: simNow,
-          activityType: null,
-          sceneKey: null,
-          location: null,
-          withNpcIds: [],
           title: `Chose: ${option.label}`,
           narrative: consequence.narrative,
           statDeltas: consequence.statDeltas,
-          importance: 4,
           kind: "decision_result",
           decisionId: decision.id,
+        },
+      ];
+      const cause = { category: "risky_decision" as const, description: consequence.narrative };
+      if (consequence.fatal) {
+        events.push({
+          ...blank,
+          simMinutes: simNow,
+          title: `${character.name} died at ${ageYearsAt(character.startAgeYears, simDayOf(simNow))}`,
+          narrative: cause.description,
+          statDeltas: {},
+          importance: 5,
+          kind: "death",
+          decisionId: decision.id,
         });
-        if (consequence.fatal) {
-          const cause = { category: "risky_decision" as const, description: consequence.narrative };
-          await sim.insertEvent(q, character.id, {
-            simMinutes: simNow,
-            activityType: null,
-            sceneKey: null,
-            location: null,
-            withNpcIds: [],
-            title: `${character.name} died at ${ageYearsAt(character.startAgeYears, simDayOf(simNow))}`,
-            narrative: cause.description,
-            statDeltas: {},
-            importance: 5,
-            kind: "death",
-            decisionId: decision.id,
-          });
-          await sim.markDeceased(q, character, simNow, cause);
-        }
-      });
+      }
 
-      const [savedDecision, savedState] = await Promise.all([
-        sim.getDecision(this.db, decision.id),
-        repo.getSimState(this.db, character.id),
-      ]);
-      return { decision: savedDecision!, consequence, state: savedState as SimState };
+      const writes = {
+        decision,
+        optionId,
+        consequence,
+        needs: next.needs,
+        money: next.money,
+        healthRisk: next.healthRisk,
+        currentActivity: next.currentActivity,
+        facts: { ...story.facts, ...dropUndefined(consequence.factChanges) },
+        npcDeltas: consequence.npcAffinityDeltas
+          .filter((d) => knownNpcs.has(d.npcId))
+          .map((d) => ({ id: d.npcId, delta: d.delta })),
+        events: stored(events),
+      };
+      if (consequence.fatal) {
+        await this.db.tx(async (q) => {
+          await batch.persistChoice(q, character.id, writes);
+          await sim.markDeceased(q, character, simNow, cause);
+        });
+      } else {
+        await batch.persistChoice(this.db, character.id, writes);
+      }
+
+      return {
+        decision: { ...decision, status: "chosen" as const, chosenOptionId: optionId, consequence },
+        consequence,
+        state: next,
+      };
     });
   }
 
   pause(characterId: string): Promise<Character> {
     return this.withLock(characterId, async () => {
-      const character = await this.syncUnlocked(characterId);
-      const fresh = (await repo.getCharacter(this.db, characterId))!;
-      this.assertAlive(fresh);
-      if (fresh.status !== "active") throw new HttpError(400, "bad_request", "Only an active character can be paused");
-      await sim.pauseCharacter(this.db, character.id, this.now());
-      return (await repo.getCharacter(this.db, characterId))!;
+      const { character } = await this.syncUnlocked(characterId);
+      this.assertAlive(character);
+      if (character.status !== "active") throw new HttpError(400, "bad_request", "Only an active character can be paused");
+      const pausedAt = this.now();
+      await sim.pauseCharacter(this.db, characterId, pausedAt);
+      return { ...character, status: "paused", pausedAt: pausedAt.toISOString() };
     });
   }
 
   resume(characterId: string): Promise<Character> {
     return this.withLock(characterId, async () => {
-      const character = (await repo.getCharacter(this.db, characterId))!;
+      const { character } = await this.load(characterId);
       this.assertAlive(character);
       if (character.status !== "paused" || !character.pausedAt) {
         throw new HttpError(400, "bad_request", "This character is not paused");
       }
-      const pausedMs = this.now().getTime() - new Date(character.pausedAt).getTime();
-      await sim.resumeCharacter(this.db, characterId, Math.max(0, pausedMs));
-      return (await repo.getCharacter(this.db, characterId))!;
+      const pausedMs = Math.max(0, this.now().getTime() - new Date(character.pausedAt).getTime());
+      await sim.resumeCharacter(this.db, characterId, pausedMs);
+      return { ...character, status: "active", pausedAt: null, totalPausedMs: character.totalPausedMs + Math.round(pausedMs) };
     });
   }
 
-  /** Development only: pretend `realMinutes` of real time have passed for this character. */
-  timeTravel(characterId: string, realMinutes: number): Promise<Character> {
+  /** Development and demo only: pretend `realMinutes` of real time have passed for this character. */
+  timeTravel(characterId: string, ownerId: string, realMinutes: number): Promise<Character> {
     return this.withLock(characterId, async () => {
-      const character = (await repo.getCharacter(this.db, characterId))!;
-      if (!character.simStartedAt) throw new HttpError(400, "bad_request", "The simulation has not started");
-      const shifted = new Date(new Date(character.simStartedAt).getTime() - realMinutes * 60_000);
-      await sim.setSimStart(this.db, characterId, shifted);
-      return (await repo.getCharacter(this.db, characterId))!;
+      const character = await batch.shiftSimStart(this.db, characterId, ownerId, realMinutes * 60_000);
+      if (!character) throw new HttpError(404, "not_found", "No running simulation found for this character");
+      return character;
     });
   }
 

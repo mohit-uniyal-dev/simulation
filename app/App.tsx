@@ -27,8 +27,8 @@ export default function App() {
     setScreen({ name: "loading" });
     try {
       // A free-tier backend may be asleep; this first call is what wakes it.
-      setServer(await api.health());
-      const { user } = await api.session();
+      const [health, { user }] = await Promise.all([api.health(), api.session()]);
+      setServer(health);
       if (user.activeCharacterId) {
         const { character } = await api.character(user.activeCharacterId);
         setScreen({ name: "live", character });

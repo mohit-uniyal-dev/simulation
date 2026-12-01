@@ -13,6 +13,8 @@ interface Props {
   paused: boolean;
   pauseBusy: boolean;
   onTogglePause: () => void;
+  /** Ends this life and goes back to the start screen, in one tap. */
+  onNewLife: () => void;
 }
 
 /** Real minutes to skip. One real minute is one game hour. */
@@ -27,7 +29,7 @@ const JUMPS = [
  * Tester controls, kept out of the way: a small pill on the stage that opens a popover
  * for skipping game time and switching to a ready-made life.
  */
-export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy, onTogglePause }: Props) {
+export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy, onTogglePause, onNewLife }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -75,6 +77,16 @@ export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy
           >
             <Icon name={paused ? "play" : "pause"} size={14} />
             <Text style={styles.buttonText}>{paused ? "Resume" : "Pause"}</Text>
+          </Pressable>
+          <Pressable
+            testID="dev-new-life"
+            accessibilityRole="button"
+            accessibilityLabel="End this life and start a new one"
+            disabled={busy}
+            onPress={onNewLife}
+            style={({ pressed }) => [styles.button, styles.wide, pressed && { opacity: 0.55 }]}
+          >
+            <Text style={styles.buttonText}>New life</Text>
           </Pressable>
           {onDemoPreset && (
             <Pressable

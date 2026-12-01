@@ -128,6 +128,10 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - **Workplace art.** The generic work scene is replaced by the profession's own: classroom (blackboard, desks), hospital ward (bed, drip stand), research lab (bench with glassware), construction site (scaffold, mixer, cones, open sky). The student studies in the campus library; the designer keeps the studio.
 - **Work gear.** During `work` and `study` blocks only, the avatar wears a small cue: a backpack (student), a lanyard and ID card (teacher), a white coat and stethoscope (doctor), a lab coat with pens (scientist), a yellow hard hat (construction), headphones (designer). It comes off at home.
 
+### Starting over
+- **Diary drawer.** The header has a small outlined **Start new life** button to the left of the close button (not shown on a finished life). Tapping it opens an inline confirmation in the header: the question, one line of consequence, **Keep living** and a red **End this life**. Confirming calls `POST /characters/:id/abandon` and returns to the Onboarding and Quick start screen.
+- **Dev popover.** A **New life** button under Pause does the same in one tap, with no confirmation.
+
 ### No pause for players
 - The HUD has no pause button: the top right holds the bell and the money pill only. A real life runs continuously.
 - `Pause` / `Resume` is a full-width button inside the Dev popover, under the four time skips. While the clock is stopped the pill reads "Dev · paused" and the HUD shows a "Paused" chip.

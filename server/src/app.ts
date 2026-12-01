@@ -337,6 +337,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return { ok: true };
   });
 
+  // Ends the current life early. The story is kept; the player goes back to start a new one.
+  app.post<IdParams>("/characters/:id/abandon", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    const ended = await repo.abandonCharacter(db, character.id, character.userId, now());
+    if (!ended) throw new HttpError(404, "not_found", "Character not found");
+    return CharacterResponseSchema.parse({ character: ended });
+  });
+
   // Real lives run continuously. Pausing is a tester control, available with the dev routes or in demo mode.
   const testerOnly = () => {
     if (!timeTravel) throw new HttpError(403, "forbidden", "A life cannot be paused");

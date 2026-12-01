@@ -36,7 +36,7 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 | traits | json | onboarding answers, see `Traits` below |
 | avatar | json | layered parts: `{ body, skin, hair, hairColor, outfit, accessory }` |
 | portraitUrl | string? | one AI-generated portrait |
-| status | enum | `draft` \| `active` \| `paused` \| `deceased` |
+| status | enum | `draft` \| `active` \| `paused` \| `deceased` \| `abandoned` (ended early by the player; kept, never advanced, not the user's active character) |
 | simStartedAt | timestamp? | set on confirm |
 | totalPausedMs | int | |
 | pausedAt | timestamp? | set while `status = paused` |
@@ -269,6 +269,7 @@ Without an API key the server uses the mock provider, which answers every contra
 | `POST /characters/:id/nudges` | body `{ nudgeKey }` | `{ nudge, event }` |
 | `GET /characters/:id/obituary` | deceased only | `{ causeOfDeath, endingSummary, ageAtDeath }` |
 | `POST /characters/:id/legacy` | create descendant draft | `{ character, lifeStory }` |
+| `POST /characters/:id/abandon` | end this life early: sets `status = abandoned` (a deceased character keeps its status) and clears the user's `activeCharacterId`. Idempotent | `{ character }` |
 | `POST /characters/:id/pause`, `/resume` | tester control: pause the clock. `403 forbidden` unless the dev routes or `DEMO_MODE=true` are on | `{ character }` |
 | `DELETE /characters/:id`, `DELETE /me` | deletion | `204` |
 | `PUT /me/notifications` | prefs and push token | `{ notificationPrefs }` |

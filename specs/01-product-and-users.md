@@ -34,6 +34,11 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - A real life cannot be paused. The clock runs whether or not the player is watching, which is the point of the game: decisions expire, days pass, the character gets on with it, and the Catch-Up Card tells the player what they missed.
 - Pause and resume exist only as tester controls. They appear inside the Dev popover (development builds and demo servers) next to the time skips, and the server refuses them everywhere else.
 
+### Ending a life early
+- A player can end the current life at any time and start again. **Start new life** sits quietly in the header of the Diary drawer and asks first: "End this life early and start fresh? Your current character's story will end here."
+- The life is not deleted. It is marked **abandoned**, stops running, and is no longer the player's active character, so a new one can be created straight away.
+- Testers have a one-tap **New life** button in the Dev popover that does the same without the question.
+
 ### Starter profession
 - Every life starts with a **profession**, chosen in onboarding from six cards: **Student, Teacher, Doctor, Scientist, Site engineer (construction), Designer**. The default is Designer. Each card shows an icon, what the days are like, the monthly pay and the starting age and balance.
 - The profession shapes the start of the life: the starting age and bank balance (a student starts at 19 on a small allowance; the others at 22-25 with a first salary behind them), the workplace, the daily routine, what the character thinks about, and the dilemmas that come up.

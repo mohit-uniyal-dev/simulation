@@ -278,6 +278,26 @@ export async function activateCharacter(q: Queryable, id: string, userId: string
 }
 
 /** Removes a character and everything attached to it. Used by the demo reset. */
+/**
+ * Ends a life early: the character is marked abandoned (a life that has already ended
+ * keeps its status) and stops being the user's active character. One statement.
+ */
+export async function abandonCharacter(q: Queryable, id: string, userId: string, now: Date): Promise<Character | null> {
+  const rows = await q.query(
+    `WITH u AS (
+       UPDATE users SET active_character_id = NULL WHERE id = $2::uuid AND active_character_id = $1::uuid
+     )
+     UPDATE characters SET
+       status = CASE WHEN status = 'deceased' THEN status ELSE 'abandoned' END,
+       -- The clock stops where the life was left.
+       paused_at = CASE WHEN status IN ('active', 'draft') THEN $3::timestamptz ELSE paused_at END
+     WHERE id = $1::uuid AND user_id = $2::uuid
+     RETURNING *`,
+    [id, userId, now.toISOString()],
+  );
+  return rows[0] ? toCharacter(rows[0]) : null;
+}
+
 export async function deleteCharacter(q: Queryable, id: string) {
   await q.query("DELETE FROM characters WHERE id = $1", [id]);
 }

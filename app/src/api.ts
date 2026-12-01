@@ -110,6 +110,8 @@ export const api = {
   /** Full-version hook: lets the server reach this device with push notifications. */
   registerPushToken: (token: string, platform: "ios" | "android" | "web") =>
     request<{ ok: boolean }>("POST", "/devices/push-token", { token, platform }),
+  /** Ends this life early; the device is then free to start a new one. */
+  abandon: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/abandon`),
   pause: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/pause`),
   resume: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/resume`),
   timeTravel: (id: string, realMinutes: number) =>

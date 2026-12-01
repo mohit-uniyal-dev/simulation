@@ -50,10 +50,26 @@ interface DrawerProps {
   onLoadMore: () => void;
   onClose: () => void;
   title?: string;
+  /** When set, the header offers to end this life early. Resolves once the life has ended. */
+  onNewLife?: () => Promise<void>;
 }
 
 /** The diary: newest first, grouped by game day. Slides up over the stage; drag the header down to close. */
-export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose, title = "Diary" }: DrawerProps) {
+export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose, title = "Diary", onNewLife }: DrawerProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [endError, setEndError] = useState("");
+  async function endLife() {
+    if (!onNewLife) return;
+    setEnding(true);
+    setEndError("");
+    try {
+      await onNewLife();
+    } catch (e) {
+      setEndError(e instanceof Error ? e.message : "Could not end this life.");
+      setEnding(false);
+    }
+  }
   const [filter, setFilter] = useState<"all" | "highlights">("all");
   const slide = useRef(new Animated.Value(0)).current;
   const drag = useRef(new Animated.Value(0)).current;
@@ -92,10 +108,36 @@ export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose,
           <View style={[styles.grip, { backgroundColor: colors.line }]} />
           <View style={styles.headRow}>
             <Text style={styles.title}>{title}</Text>
+            {onNewLife && !confirming && (
+              <Pressable testID="diary-new-life" accessibilityRole="button" onPress={() => setConfirming(true)} hitSlop={8} style={styles.newLife}>
+                <Text style={styles.newLifeText}>Start new life</Text>
+              </Pressable>
+            )}
             <Pressable testID="diary-close" accessibilityRole="button" accessibilityLabel="Close the diary" onPress={close} hitSlop={10} style={styles.close}>
               <Icon name="close" size={16} color={colors.ink} />
             </Pressable>
           </View>
+          {confirming && (
+            <View style={styles.confirm} testID="new-life-confirm">
+              <Text style={styles.confirmTitle}>End this life early and start fresh?</Text>
+              <Text style={styles.confirmText}>Your current character's story will end here.</Text>
+              {endError ? <Text style={[styles.confirmText, { color: colors.danger }]}>{endError}</Text> : null}
+              <View style={styles.confirmRow}>
+                <View style={{ flex: 1 }}>
+                  <Button testID="new-life-cancel" variant="secondary" label="Keep living" onPress={() => setConfirming(false)} disabled={ending} />
+                </View>
+                <Pressable
+                  testID="new-life-yes"
+                  accessibilityRole="button"
+                  disabled={ending}
+                  onPress={endLife}
+                  style={({ pressed }) => [styles.end, (pressed || ending) && { opacity: 0.6 }]}
+                >
+                  <Text style={styles.endText}>{ending ? "Ending…" : "End this life"}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
           <View style={styles.filters}>
             <Chip testID="diary-filter-all" label="Everything" selected={filter === "all"} onPress={() => setFilter("all")} />
             <Chip testID="diary-filter-highlights" label="Highlights" selected={filter === "highlights"} onPress={() => setFilter("highlights")} />
@@ -148,7 +190,15 @@ const styles = StyleSheet.create({
   drawer: { height: "80%", backgroundColor: colors.bg, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, overflow: "hidden" },
   head: { paddingTop: 8, paddingHorizontal: space.lg, paddingBottom: space.sm, backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.line },
   headRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { fontSize: 22, fontFamily: fonts.display, color: colors.ink },
+  title: { fontSize: 22, fontFamily: fonts.display, color: colors.ink, flex: 1 },
+  newLife: { minHeight: 36, justifyContent: "center", paddingHorizontal: 12, marginRight: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
+  newLifeText: { fontSize: 13, fontFamily: fonts.bodyMedium, color: colors.muted },
+  confirm: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: space.md, gap: 4, marginTop: space.sm, marginBottom: 4 },
+  confirmTitle: { fontSize: 15, lineHeight: 21, fontFamily: fonts.bodyMedium, color: colors.ink },
+  confirmText: { fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.muted },
+  confirmRow: { flexDirection: "row", gap: space.sm, marginTop: space.sm, alignItems: "stretch" },
+  end: { flex: 1, minHeight: 50, borderRadius: radius.md, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center", borderBottomWidth: 4, borderBottomColor: "#B5363A" },
+  endText: { fontSize: 16, fontFamily: fonts.display, color: "#FFFFFF" },
   close: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
   filters: { flexDirection: "row", gap: space.sm, marginTop: 4 },
   list: { padding: space.lg, paddingBottom: 40, gap: space.md },

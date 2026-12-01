@@ -180,6 +180,12 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
 
   const clearRipple = useCallback(() => setRipple(null), []);
 
+  /** Ends this life early and goes back to the start screen. */
+  const startOver = useCallback(async () => {
+    await api.abandon(id);
+    onNewLife();
+  }, [id, onNewLife]);
+
   if (!now) {
     return (
       <View style={styles.center}>
@@ -200,6 +206,7 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
       loadingMore={loadingMore}
       onLoadMore={loadMore}
       onClose={() => setDiaryOpen(false)}
+      onNewLife={now.status === "deceased" ? undefined : startOver}
     />
   );
 
@@ -292,7 +299,7 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           onBell={() => setBellOpen((o) => !o)}
         />
         {ripple && !activeDecision && <RipplePill key={ripple.id} ripple={ripple.ripple} locale={locale} onDone={clearRipple} />}
-        {timeSkip && <DevPill characterId={id} onJumped={() => refresh(true)} onDemoPreset={onDemoPreset} paused={paused} pauseBusy={toggling} onTogglePause={togglePause} />}
+        {timeSkip && <DevPill characterId={id} onJumped={() => refresh(true)} onDemoPreset={onDemoPreset} paused={paused} pauseBusy={toggling} onTogglePause={togglePause} onNewLife={() => startOver().catch((e) => setError(e instanceof Error ? e.message : "Could not end this life."))} />}
         {bellOpen && <NotificationList items={now.notifications} onPick={pickNotification} onClose={() => setBellOpen(false)} />}
       </View>
 

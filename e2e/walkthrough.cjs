@@ -437,6 +437,34 @@ async function walkthrough(page, step) {
     bedside ? (await text(T("decision-card"))).slice(0, 60) : "no decision was pending during sleep",
   );
   await shot("21-bedside-alert.png");
+
+  // 13. Starting over: one tap for testers, a confirmation for players
+  await dismissCatchUp();
+  await dev(true);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, "22-dev-new-life.png") });
+  await page.click(T("dev-new-life"));
+  await wait(T("name-input"));
+  step("Dev > New life goes straight back to the start screen", (await count(T("demo-preset-fresh"))) === 1 && (await count(T("scene-card"))) === 0);
+
+  await page.click(T("demo-preset-fresh"));
+  await wait(T("scene-card"));
+  await page.click(T("diary-handle"));
+  await wait(T("diary-new-life"));
+  await page.click(T("diary-new-life"));
+  await wait(T("new-life-confirm"));
+  const question = await text(T("new-life-confirm"));
+  step("the diary's Start new life asks before ending anything", question.includes("End this life early and start fresh?") && question.includes("story will end here"), question.slice(0, 80));
+  await shot("23-new-life-confirm.png");
+  await page.click(T("new-life-cancel"));
+  await gone(T("new-life-confirm"));
+  step("Keep living changes nothing", (await count(T("scene-card"))) === 1 && (await count(T("diary-drawer"))) === 1);
+  await page.click(T("diary-new-life"));
+  await wait(T("new-life-yes"));
+  await page.click(T("new-life-yes"));
+  await wait(T("name-input"));
+  await page.reload({ waitUntil: "networkidle2" });
+  await wait(T("name-input"));
+  step("confirming ends the life and the start screen stays after a reload", (await count(T("scene-card"))) === 0);
 }
 
 (async () => {

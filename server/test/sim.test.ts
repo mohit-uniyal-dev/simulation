@@ -8,7 +8,7 @@ import {
 import { LlmGateway } from "../src/llm/gateway";
 import { MockProvider } from "../src/llm/mock";
 import { findUnsafeText } from "../src/llm/safety";
-import { MIN, REAL_DAY, makeWorld, mockWith, type World } from "./helpers";
+import { characterBody, MIN, REAL_DAY, makeWorld, mockWith, type World } from "./helpers";
 
 let world: World;
 afterEach(async () => {
@@ -301,6 +301,45 @@ describe("re-roll", () => {
 
     expect((await world.post(`/characters/${id}/confirm`)).status).toBe(200);
     expect((await world.post(`/characters/${id}/reroll`)).status).toBe(400);
+  });
+});
+
+describe("ending a life early", () => {
+  it("abandons the active character and lets a fresh life start cleanly", async () => {
+    world = await makeWorld();
+    const id = await world.createActive();
+    world.advance(5 * MIN);
+    expect((await world.post("/characters", characterBody)).status).toBe(409);
+
+    const ended = await world.post(`/characters/${id}/abandon`);
+    expect(ended.status).toBe(200);
+    expect(ended.body.character.status).toBe("abandoned");
+    expect((await world.post("/auth/session")).body.user.activeCharacterId).toBeNull();
+
+    // The old story is kept but it no longer runs or takes controls.
+    world.advance(600 * MIN);
+    const old = (await world.get(`/characters/${id}/now`)).body;
+    expect(old.status).toBe("abandoned");
+    expect(old.simMinutes).toBe(300); // frozen where it was left: 5 real minutes
+    expect((await world.post(`/characters/${id}/pause`)).status).toBe(400);
+    // Asking twice changes nothing.
+    expect((await world.post(`/characters/${id}/abandon`)).body.character.status).toBe("abandoned");
+
+    const next = await world.post("/characters", { ...characterBody, name: "Noor" });
+    expect(next.status).toBe(201);
+    expect((await world.post(`/characters/${next.body.character.id}/confirm`)).status).toBe(200);
+    expect((await world.post("/auth/session")).body.user.activeCharacterId).toBe(next.body.character.id);
+    // Abandoning the old life again must not detach the new one.
+    await world.post(`/characters/${id}/abandon`);
+    expect((await world.post("/auth/session")).body.user.activeCharacterId).toBe(next.body.character.id);
+  });
+
+  it("can drop a draft, and refuses someone else's character", async () => {
+    world = await makeWorld();
+    const draft = (await world.post("/characters", characterBody)).body.character.id;
+    expect((await world.post(`/characters/${draft}/abandon`)).body.character.status).toBe("abandoned");
+    expect((await world.post(`/characters/${draft}/confirm`)).status).toBe(400);
+    expect((await world.post("/characters/3f0c1a52-8f0e-4c53-9d0a-6f1f5f0c2b11/abandon")).status).toBe(404);
   });
 });
 

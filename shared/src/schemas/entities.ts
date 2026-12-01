@@ -64,7 +64,8 @@ export const AvatarSchema = z.object({
 
 export const ProfessionSchema = z.enum(PROFESSIONS);
 
-export const CharacterStatusSchema = z.enum(["draft", "active", "paused", "deceased"]);
+/** `abandoned`: the player ended this life early. It is kept, but it is nobody's active character. */
+export const CharacterStatusSchema = z.enum(["draft", "active", "paused", "deceased", "abandoned"]);
 
 export const CauseOfDeathSchema = z.object({
   category: z.enum(CAUSE_OF_DEATH_CATEGORIES),

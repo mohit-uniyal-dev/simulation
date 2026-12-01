@@ -18,8 +18,43 @@ export interface Db extends Queryable {
   kind: "postgres" | "pglite";
 }
 
+/**
+ * Connection settings for real Postgres.
+ *
+ * DATABASE_SSL controls TLS:
+ *   "require" (default for any non-local host) encrypts the connection without verifying the
+ *             server certificate, which is what hosted poolers such as Supabase need out of the box;
+ *   "verify"  encrypts and verifies, using DATABASE_CA_CERT (PEM text) when provided;
+ *   "disable" (default for localhost) uses no TLS.
+ */
+export function pgPoolConfig(
+  databaseUrl: string,
+  sslMode: string | undefined = process.env.DATABASE_SSL,
+  caCert: string | undefined = process.env.DATABASE_CA_CERT,
+): pg.PoolConfig {
+  let connectionString = databaseUrl;
+  let local = false;
+  try {
+    const url = new URL(databaseUrl);
+    local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    // TLS is set explicitly below; a leftover sslmode in the URL would override it.
+    url.searchParams.delete("sslmode");
+    url.searchParams.delete("ssl");
+    connectionString = url.toString();
+  } catch {
+    // Not URL-shaped (for example a key=value string): pass it through untouched.
+  }
+  const mode = sslMode ?? (local ? "disable" : "require");
+  const ssl =
+    mode === "disable" ? false : mode === "verify" ? { rejectUnauthorized: true, ca: caCert } : { rejectUnauthorized: false };
+  // Free hosted databases allow few connections; this app needs very few.
+  return { connectionString, ssl, max: 5 };
+}
+
 function pgDb(connectionString: string): Db {
-  const pool = new pg.Pool({ connectionString });
+  const pool = new pg.Pool(pgPoolConfig(connectionString));
+  // Without a listener, an idle-connection error (the host closing it) would crash the process.
+  pool.on("error", (err) => console.error("postgres pool error:", err.message));
   return {
     kind: "postgres",
     async query(sql, params) {

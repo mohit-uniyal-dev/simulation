@@ -72,6 +72,7 @@ export const GenerateLifeStoryOutputSchema = z.object({
 // ---------- 4.2 GenerateDayPlan ----------
 
 export const GenerateDayPlanInputSchema = z.object({
+  name: z.string().default(""),
   facts: LifeFactsSchema,
   traits: TraitsSchema,
   ageYears: z.number().int(),
@@ -116,6 +117,7 @@ export const GenerateDayPlanOutputSchema = z.object({
 // ---------- 4.3 NarrateMoment ----------
 
 export const NarrateMomentInputSchema = z.object({
+  name: z.string().default(""),
   facts: LifeFactsSchema,
   events: z
     .array(
@@ -138,9 +140,12 @@ export const NarrateMomentOutputSchema = z.object({
 // ---------- 4.4 ResolveDecision ----------
 
 export const ResolveDecisionInputSchema = z.object({
+  name: z.string().default(""),
   facts: LifeFactsSchema,
   traits: TraitsSchema,
   state: StateContextSchema,
+  /** The people whose affinity the outcome may change, by id. */
+  npcs: z.array(NpcContextSchema).default([]),
   decision: z.object({ prompt: z.string(), options: z.array(DecisionOptionSchema) }),
   chosenOptionId: z.string(),
 });
@@ -150,6 +155,8 @@ export const ResolveDecisionOutputSchema = DecisionConsequenceSchema;
 // ---------- 4.5 GenerateRecap ----------
 
 export const GenerateRecapInputSchema = z.object({
+  name: z.string().default(""),
+  ageYears: z.number().int().optional(),
   facts: LifeFactsSchema,
   fromSimDay: z.number().int(),
   toSimDay: z.number().int(),

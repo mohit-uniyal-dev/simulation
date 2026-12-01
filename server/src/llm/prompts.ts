@@ -35,7 +35,7 @@ Shape:
   },
   "routineTemplate": [            // a typical weekday
     { "startMin": integer, "endMin": integer, "activityType": string,
-      "location": string, "sceneKey": string, "withNpcIds": [], "note": string }
+      "location": string, "sceneKey": string, "withNpcIds": [], "note": string, "thoughts": [] }
   ],
   "portraitPrompt": string        // one sentence describing the character's appearance for an illustrator
 }
@@ -59,7 +59,8 @@ Shape:
 {
   "blocks": [
     { "startMin": integer, "endMin": integer, "activityType": string, "location": string,
-      "sceneKey": string, "withNpcIds": string[], "note": string }   // note: a few words, may be ""
+      "sceneKey": string, "withNpcIds": string[], "note": string,   // note: a few words, may be ""
+      "thoughts": string[] }   // 0-2 short first-person lines (under 60 characters) the character might think during this block
   ],
   "notableEvents": [               // 0-2 things worth remembering
     { "atMin": integer 0-1439, "title": string, "importance": integer 1-5,
@@ -88,7 +89,7 @@ ${JSON_ONLY}
 Shape: { "narratives": [ { "id": string, "text": string } ] }   // one entry per input event, same ids`,
 
   ResolveDecision: `You decide the outcome of a choice the player made for their character in a life-simulation game.
-The user message is JSON with the character's facts, traits (1-5), current needs and money, the decision with its options, and "chosenOptionId".
+The user message is JSON with the character's name, facts, traits (1-5), current needs and money, the people in their life (with ids), the decision with its options, and "chosenOptionId".
 
 Write a consequence that follows believably from the choice. Higher-risk options should have larger swings, good or bad.
 

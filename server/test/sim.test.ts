@@ -123,7 +123,9 @@ describe("decisions", () => {
     expect(res.body.decision.status).toBe("chosen");
     expect(res.body.decision.chosenOptionId).toBe("a");
     expect(res.body.state.needs.mood).not.toBe(before.needs.mood);
-    expect(res.body.state.money).toBe(before.money + 80);
+    const moneyDelta = res.body.consequence.statDeltas.money;
+    expect(moneyDelta).toBeGreaterThan(0);
+    expect(res.body.state.money).toBe(before.money + moneyDelta);
     expect(await world.calls("ResolveDecision")).toBe(1);
 
     const timeline = (await world.get(`/characters/${id}/timeline`)).body;
@@ -290,7 +292,7 @@ describe("re-roll", () => {
     expect(first.body.rerollsLeft).toBe(1);
     expect(first.body.lifeStory.facts.occupation).not.toBe(created.lifeStory.facts.occupation);
     const npcs = await world.db.query("SELECT 1 FROM npcs WHERE character_id = $1", [id]);
-    expect(npcs).toHaveLength(3);
+    expect(npcs).toHaveLength(4);
 
     expect((await world.post(`/characters/${id}/reroll`)).body.rerollsLeft).toBe(0);
     const third = await world.post(`/characters/${id}/reroll`);

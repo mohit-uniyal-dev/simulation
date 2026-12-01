@@ -111,6 +111,8 @@ export const PlanBlockSchema = z
     sceneKey: SceneKeySchema,
     withNpcIds: z.array(z.string()).default([]),
     note: z.string().default(""),
+    /** Up to three short first-person lines the character might think during this block. */
+    thoughts: z.array(z.string().min(1).max(90)).max(3).default([]),
   })
   .refine((b) => b.endMin > b.startMin, "endMin must be after startMin");
 
@@ -190,6 +192,8 @@ export const CurrentActivitySchema = z.object({
   withNpcIds: z.array(z.string()),
   startedAt: z.number().int(),
   endsAt: z.number().int(),
+  note: z.string().default(""),
+  thoughts: z.array(z.string()).default([]),
 });
 
 export const SimStateSchema = z.object({

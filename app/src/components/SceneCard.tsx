@@ -17,6 +17,8 @@ interface Props {
   minuteOfDay: number;
   avatar: AvatarData;
   needs: Needs;
+  /** Lines written for this moment of the story. Mixed in with the generic ones. */
+  thoughts?: string[];
   caption: string;
   paused?: boolean;
 }
@@ -71,7 +73,7 @@ function LampGlow({ left, bottom, strength, animated }: { left: number; bottom: 
 }
 
 /** The live scene: sky or room, props, ambient life, the character, and their thoughts. */
-export function SceneCard({ sceneKey, activityType, minuteOfDay, avatar, needs, caption, paused }: Props) {
+export function SceneCard({ sceneKey, activityType, minuteOfDay, avatar, needs, thoughts, caption, paused }: Props) {
   const scene = sceneFor(sceneKey);
   const pose = poseFor(activityType);
   const animated = !paused;
@@ -118,7 +120,9 @@ export function SceneCard({ sceneKey, activityType, minuteOfDay, avatar, needs, 
       { scale: hop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
     ],
   };
-  const line = reaction ?? thoughtFor(activityType, needs, turn);
+  // Story lines lead; every third turn falls back to a mood-aware generic thought.
+  const storyLine = thoughts?.length && turn % 3 !== 2 ? thoughts[Math.floor((turn * 2) / 3) % thoughts.length]! : null;
+  const line = reaction ?? storyLine ?? thoughtFor(activityType, needs, turn);
 
   return (
     <View

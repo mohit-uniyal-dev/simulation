@@ -200,6 +200,7 @@ export class SimService {
       this.gateway.call(
         "GenerateDayPlan",
         {
+          name: character.name,
           facts: story.facts,
           traits: character.traits,
           ageYears: ageYearsAt(character.startAgeYears, simDay),
@@ -329,6 +330,7 @@ export class SimService {
         this.gateway.call(
           "NarrateMoment",
           {
+            name: character.name,
             facts: story.facts,
             events: batch.map((e) => ({
               id: e.id,
@@ -368,6 +370,8 @@ export class SimService {
         this.gateway.call(
           "GenerateRecap",
           {
+            name: character.name,
+            ageYears: ageYearsAt(character.startAgeYears, recap.toSimDay),
             facts: story.facts,
             fromSimDay: recap.fromSimDay,
             toSimDay: recap.toSimDay,
@@ -473,9 +477,11 @@ export class SimService {
         this.gateway.call(
           "ResolveDecision",
           {
+            name: character.name,
             facts: story.facts,
             traits: character.traits,
             state: { needs: state.needs, money: state.money },
+            npcs: npcContext(npcs),
             decision: { prompt: decision.prompt, options: decision.options },
             chosenOptionId: optionId,
           },

@@ -60,7 +60,7 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 | Field | Type | Notes |
 |---|---|---|
 | lastAdvancedSimMinutes | int | how far the engine has resolved |
-| currentActivity | json | `{ type, location, sceneKey, withNpcIds[], startedAt, endsAt }` (sim minutes) |
+| currentActivity | json | `{ type, location, sceneKey, withNpcIds[], startedAt, endsAt, note, thoughts[] }` (sim minutes) |
 | needs | json | `{ energy, hunger, mood, health, social }`, each 0–100 |
 | money | int | |
 | healthRisk | number | 0–1 accumulated mortality risk |
@@ -71,7 +71,7 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 |---|---|---|
 | characterId, simDay | | unique together |
 | source | enum | `llm` \| `template` |
-| blocks | json[] | `{ startMin, endMin, activityType, location, sceneKey, withNpcIds[], note }`, covers 0–1440 without gaps |
+| blocks | json[] | `{ startMin, endMin, activityType, location, sceneKey, withNpcIds[], note, thoughts[] }`, covers 0–1440 without gaps. `thoughts` holds up to three short first-person lines shown in the thought bubble |
 | createdAt | timestamp | |
 
 ### Event (timeline / journal)
@@ -239,7 +239,11 @@ At 60 game days per real day, one plan per elapsed game day would mean about 1,8
 
 ## 6. REST API
 
-Auth: bearer token on every request. Every `GET` under a character first advances the simulation to now.
+Identity (demo): the client sends an `x-device-id` header holding a random id it keeps in local storage, and the server keeps one user per device id. Requests without the header share one development user. This is not authentication and must be replaced before any real launch. Every `GET` under a character first advances the simulation to now.
+
+The AI contract inputs for `GenerateDayPlan`, `NarrateMoment`, `ResolveDecision` and `GenerateRecap` also carry the character's `name`; `ResolveDecision` carries the `npcs` list so outcomes can change affinities by id; `GenerateLifeStory` carries `variant` (the re-roll number).
+
+Without an API key the server uses the mock provider, which answers every contract from a hand-written three-phase life (`server/src/llm/demoLifeStory.ts`). Daily call caps are lifted for the mock, since it costs nothing.
 
 | Method and path | Purpose | Response |
 |---|---|---|
@@ -259,7 +263,9 @@ Auth: bearer token on every request. Every `GET` under a character first advance
 | `POST /characters/:id/pause`, `/resume` | pause the clock | `{ character }` |
 | `DELETE /characters/:id`, `DELETE /me` | deletion | `204` |
 | `PUT /me/notifications` | prefs and push token | `{ notificationPrefs }` |
-| `POST /dev/characters/:id/time-travel` | development only; body `{ realMinutes }` | `{ character }` |
+| `POST /dev/characters/:id/time-travel` | outside production, or when `DEMO_MODE=true`; body `{ realMinutes }` | `{ character }` |
+| `POST /dev/demo-preset` | only when `DEMO_MODE=true`; body `{ preset: fresh\|midlife\|late\|twilight, name? }`; replaces this device's active character with a ready-made one aged 22, 40, 60 or 70 | `{ character, lifeStory }` |
+| `GET /health` | status for hosts and the client | `{ ok, db, llm, demoMode, timeTravel }` |
 
 Errors: `{ error: { code, message } }`. Codes: `not_found`, `forbidden`, `decision_expired`, `character_deceased`, `reroll_limit`, `active_character_exists`, `generation_failed`.
 

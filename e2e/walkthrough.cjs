@@ -1,7 +1,7 @@
 // End-to-end demo walkthrough in headless Chrome.
 //
 //   onboarding -> ordinary decision -> dev time skip -> recap
-//   -> high-risk decision -> obituary -> new character
+//   -> high-risk decision -> obituary -> new character -> demo preset (jump to age 60)
 //
 // Run with `npm run test:e2e`. The script starts its own API (mock LLM, a throwaway
 // embedded database, high-risk choices forced fatal) and its own Expo web server on
@@ -255,6 +255,21 @@ async function walkthrough(page, step) {
   await page.reload({ waitUntil: "networkidle2" });
   await wait(T("scene-card"));
   step("reload resumes the new life", (await page.$eval("body", (b) => b.textContent)).includes("Noor"));
+
+  // 7. Demo preset: jump straight to a later stage of a ready-made life
+  await page.click(T("demo-open"));
+  await wait(T("demo-presets"));
+  await shot("8-presets.png");
+  await page.click(T("demo-preset-late"));
+  await gone(T("demo-presets"));
+  await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes("Age 60"), { timeout: 30000 }, T("clock"));
+  step("demo preset starts a ready-made life at 60", true, await text(T("clock")));
+  await jump(1);
+  await jump(24);
+  await wait(T("timeline"));
+  const lateJournal = await page.$eval(T("timeline"), (el) => el.textContent);
+  step("the late-life story plays", /Slow breakfast|harbour walk|clinic|Priya|Sam/i.test(lateJournal), lateJournal.slice(0, 70));
+  await shot("9-late-life.png", true);
 }
 
 (async () => {
@@ -277,7 +292,7 @@ async function walkthrough(page, step) {
       "API",
       [path.join(ROOT, "node_modules/tsx/dist/cli.mjs"), "src/index.ts"],
       path.join(ROOT, "server"),
-      { PORT: String(API_PORT), PGLITE_DIR: path.join(dataDir, "pg"), LLM_PROVIDER: "mock", MOCK_HIGH_RISK: "fatal" },
+      { PORT: String(API_PORT), PGLITE_DIR: path.join(dataDir, "pg"), LLM_PROVIDER: "mock", MOCK_HIGH_RISK: "fatal", DEMO_MODE: "true" },
       path.join(dataDir, "api.log"),
     );
     web = start(

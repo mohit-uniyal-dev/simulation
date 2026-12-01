@@ -1,8 +1,9 @@
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from "react-native";
-import type { Character, CharacterDraftResponse } from "@sim/shared";
+import type { Character, CharacterDraftResponse, HealthResponse } from "@sim/shared";
 import { api } from "./src/api";
+import { DemoPresetsModal } from "./src/components/DemoPresets";
 import { Button } from "./src/components/ui";
 import { Live } from "./src/screens/Live";
 import { Onboarding } from "./src/screens/Onboarding";
@@ -18,11 +19,15 @@ type Screen =
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
+  const [server, setServer] = useState<HealthResponse | null>(null);
+  const [choosingPreset, setChoosingPreset] = useState(false);
 
-  /** On launch: go straight to the live view if this user already has a life in progress. */
+  /** On launch: go straight to the live view if this device already has a life in progress. */
   const boot = useCallback(async () => {
     setScreen({ name: "loading" });
     try {
+      // A free-tier backend may be asleep; this first call is what wakes it.
+      setServer(await api.health());
       const { user } = await api.session();
       if (user.activeCharacterId) {
         const { character } = await api.character(user.activeCharacterId);
@@ -39,12 +44,20 @@ export default function App() {
     boot();
   }, [boot]);
 
+  const demoMode = server?.demoMode ?? false;
+  const timeSkip = __DEV__ ? (server?.timeTravel ?? false) : demoMode;
+  const startPreset = (started: CharacterDraftResponse) => {
+    setChoosingPreset(false);
+    setScreen({ name: "live", character: started.character });
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
       {screen.name === "loading" && (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} />
+          <Text style={styles.errorText}>Waking the server. The first load can take up to a minute.</Text>
         </View>
       )}
       {screen.name === "error" && (
@@ -55,7 +68,10 @@ export default function App() {
         </View>
       )}
       {screen.name === "onboarding" && (
-        <Onboarding onDraft={(draft) => setScreen({ name: "preview", draft })} />
+        <Onboarding
+          onDraft={(draft) => setScreen({ name: "preview", draft })}
+          onDemoStart={demoMode ? startPreset : undefined}
+        />
       )}
       {screen.name === "preview" && (
         <StoryPreview
@@ -65,8 +81,15 @@ export default function App() {
         />
       )}
       {screen.name === "live" && (
-        <Live character={screen.character} onNewLife={() => setScreen({ name: "onboarding" })} />
+        <Live
+          key={screen.character.id}
+          character={screen.character}
+          onNewLife={() => setScreen({ name: "onboarding" })}
+          timeSkip={timeSkip}
+          onDemoPreset={demoMode ? () => setChoosingPreset(true) : undefined}
+        />
       )}
+      {choosingPreset && <DemoPresetsModal onStarted={startPreset} onClose={() => setChoosingPreset(false)} />}
     </View>
   );
 }

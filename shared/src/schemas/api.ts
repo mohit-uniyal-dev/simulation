@@ -109,6 +109,25 @@ export const NotificationsResponseSchema = z.object({ notificationPrefs: Notific
 // POST /dev/characters/:id/time-travel (development only)
 export const TimeTravelRequestSchema = z.object({ realMinutes: z.number().positive().max(60 * 24 * 365) });
 
+// POST /dev/demo-preset (only when the server runs with DEMO_MODE=true)
+export const DEMO_PRESETS = ["fresh", "midlife", "late", "twilight"] as const;
+export const DemoPresetRequestSchema = z.object({
+  preset: z.enum(DEMO_PRESETS),
+  name: z.string().min(1).max(60).optional(),
+});
+
+// GET /health
+export const HealthResponseSchema = z.object({
+  ok: z.boolean(),
+  db: z.string(),
+  llm: z.string(),
+  demoMode: z.boolean(),
+  /** True when the time-skip endpoint is available. */
+  timeTravel: z.boolean(),
+});
+
+export type DemoPreset = (typeof DEMO_PRESETS)[number];
+export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export type CreateCharacterRequest = z.infer<typeof CreateCharacterRequestSchema>;

@@ -1,5 +1,7 @@
 import type {
   CharacterDraftResponse,
+  DemoPreset,
+  HealthResponse,
   ChooseDecisionResponse,
   ObituaryResponse,
   RecapResponse,
@@ -12,10 +14,37 @@ import type {
 } from "@sim/shared";
 
 /**
- * Where the API lives. Set EXPO_PUBLIC_API_URL to override, for example to
- * http://10.0.2.2:3000 on the Android emulator or your machine's LAN address on a phone.
+ * Where the API lives. EXPO_PUBLIC_API_URL is read at build time: set it to the deployed
+ * backend when building for the web (see DEPLOY.md), or to your machine's LAN address
+ * when testing on a phone. Without it the app talks to a server on this machine.
  */
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+
+/**
+ * A random id for this browser or phone, kept in local storage, so each tester gets
+ * their own character. It identifies a device, not a person, and is not a login.
+ */
+const DEVICE_KEY = "life-sim-device-id";
+let memoryDeviceId: string | null = null;
+function deviceId(): string {
+  const fresh = () =>
+    globalThis.crypto?.randomUUID?.() ?? `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  try {
+    const storage = (globalThis as { localStorage?: Storage }).localStorage;
+    if (storage) {
+      let id = storage.getItem(DEVICE_KEY);
+      if (!id) {
+        id = fresh();
+        storage.setItem(DEVICE_KEY, id);
+      }
+      return id;
+    }
+  } catch {
+    // Storage can be blocked (private browsing); fall through to an id that lasts for this session.
+  }
+  memoryDeviceId ??= fresh();
+  return memoryDeviceId;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -32,7 +61,10 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
   try {
     res = await fetch(`${BASE_URL}${path}`, {
       method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      headers: {
+        "x-device-id": deviceId(),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -51,6 +83,10 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
 }
 
 export const api = {
+  health: () => request<HealthResponse>("GET", "/health"),
+  /** Demo servers only: replaces this device's life with a ready-made one. */
+  demoPreset: (preset: DemoPreset, name?: string) =>
+    request<CharacterDraftResponse>("POST", "/dev/demo-preset", { preset, name }),
   session: () => request<{ token: string; user: User }>("POST", "/auth/session"),
   createCharacter: (body: Omit<CreateCharacterRequest, "startAgeYears"> & { startAgeYears?: number }) =>
     request<CharacterDraftResponse>("POST", "/characters", body),

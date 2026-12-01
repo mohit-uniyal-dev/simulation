@@ -73,18 +73,27 @@ function toSimState(r: Row): SimState {
 
 // ---------- Users ----------
 
-/** Milestone 1 auth stub: every request acts as one dev user. */
-export async function ensureDevUser(q: Queryable, now: Date): Promise<User> {
+/**
+ * Demo identity: one user per device id (a random id the app keeps in local storage).
+ * Requests without one share the "dev-user" account. This is not authentication:
+ * anyone who knows a device id can act as that user.
+ */
+export async function ensureUser(q: Queryable, deviceId: string | undefined, now: Date): Promise<User> {
+  const provider = deviceId ? "device" : "dev";
+  const subject = deviceId ?? "dev-user";
   await q.query(
     `INSERT INTO users (id, auth_provider, auth_subject, timezone, notification_prefs, created_at)
-     VALUES ($1, 'dev', 'dev-user', 'UTC', $2::jsonb, $3)
+     VALUES ($1, $2, $3, 'UTC', $4::jsonb, $5)
      ON CONFLICT (auth_provider, auth_subject) DO NOTHING`,
-    [randomUUID(), json(NotificationPrefsSchema.parse({})), now.toISOString()],
+    [randomUUID(), provider, subject, json(NotificationPrefsSchema.parse({})), now.toISOString()],
   );
-  const rows = await q.query(
-    "SELECT * FROM users WHERE auth_provider = 'dev' AND auth_subject = 'dev-user'",
-  );
+  const rows = await q.query("SELECT * FROM users WHERE auth_provider = $1 AND auth_subject = $2", [provider, subject]);
   return toUser(rows[0]!);
+}
+
+/** Removes a character and everything attached to it. Used by the demo reset. */
+export async function deleteCharacter(q: Queryable, id: string) {
+  await q.query("DELETE FROM characters WHERE id = $1", [id]);
 }
 
 export async function setActiveCharacter(q: Queryable, userId: string, characterId: string | null) {

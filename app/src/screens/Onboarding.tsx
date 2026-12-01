@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import type { Avatar as AvatarData, CharacterDraftResponse, Traits } from "@sim/shared";
 import { api } from "../api";
 import { Avatar } from "../components/Avatar";
+import { DemoPresets } from "../components/DemoPresets";
 import { Button, Card, Chip, ChipRow, ErrorText, Scale, SectionTitle } from "../components/ui";
 import {
   ACCESSORIES,
@@ -24,6 +25,8 @@ import { colors, radius, space } from "../theme";
 
 interface Props {
   onDraft: (draft: CharacterDraftResponse) => void;
+  /** Demo servers: offer ready-made lives that start straight away. */
+  onDemoStart?: (started: CharacterDraftResponse) => void;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -34,7 +37,7 @@ function toggle(list: string[], item: string, max: number): string[] {
 }
 
 /** One scrolling form: who the character is, their personality, and how they look. */
-export function Onboarding({ onDraft }: Props) {
+export function Onboarding({ onDraft, onDemoStart }: Props) {
   const [name, setName] = useState("");
   const [gender, setGender] = useState(GENDERS[0]!);
   const [scales, setScales] = useState({ temperament: 3, ambition: 3, sociability: 3, riskTolerance: 3, healthHabits: 3 });
@@ -74,6 +77,14 @@ export function Onboarding({ onDraft }: Props) {
       <Text style={styles.lead}>
         Describe someone. We will write their story, and then they live it, with or without you watching.
       </Text>
+
+      {onDemoStart && (
+        <Card>
+          <SectionTitle hint="Demo">Quick start</SectionTitle>
+          <Text style={styles.quick}>Skip the setup and step into a life that is already written.</Text>
+          <DemoPresets onStarted={onDemoStart} />
+        </Card>
+      )}
 
       <Card>
         <SectionTitle>Who are they?</SectionTitle>
@@ -217,4 +228,5 @@ const styles = StyleSheet.create({
   preview: { alignItems: "center", paddingVertical: space.lg, backgroundColor: colors.bg, borderRadius: radius.md },
   group: { fontSize: 13, fontWeight: "600", color: colors.muted, marginTop: space.md, marginBottom: 6 },
   missing: { fontSize: 13, color: colors.muted, textAlign: "center" },
+  quick: { fontSize: 14, color: colors.muted, lineHeight: 20, marginBottom: space.md },
 });

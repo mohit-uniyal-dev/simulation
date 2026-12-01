@@ -126,6 +126,8 @@ export function activityAt(blocks: PlanBlock[], simMinutes: number): CurrentActi
     withNpcIds: b.withNpcIds,
     startedAt: dayStart + b.startMin,
     endsAt: dayStart + b.endMin,
+    note: b.note,
+    thoughts: b.thoughts ?? [],
   };
 }
 

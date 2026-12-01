@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -7,6 +8,8 @@ import {
   ChooseDecisionRequestSchema,
   ChooseDecisionResponseSchema,
   CreateCharacterRequestSchema,
+  DemoPresetRequestSchema,
+  HealthResponseSchema,
   DecisionsResponseSchema,
   IdSchema,
   MAX_REROLLS,
@@ -18,7 +21,10 @@ import {
   TimeTravelRequestSchema,
   TimelineQuerySchema,
   TimelineResponseSchema,
+  type Avatar,
   type Character,
+  type DemoPreset,
+  type Traits,
 } from "@sim/shared";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
@@ -34,9 +40,43 @@ export interface AppDeps {
   /** Injectable clock so tests can move real time. */
   now?: () => Date;
   logger?: boolean;
-  /** Enables /dev routes such as time travel. Never enable in production. */
+  /** Enables the time-skip route. On by default outside production, and whenever demo mode is on. */
   devRoutes?: boolean;
+  /** Enables POST /dev/demo-preset so testers can start or restart a ready-made life. */
+  demoMode?: boolean;
+  /** Allowed browser origins. Unset allows any origin. */
+  corsOrigins?: string[];
 }
+
+/** Ready-made characters for the demo. Each starts at a different stage of the same life. */
+const DEMO_PRESETS: Record<DemoPreset, { startAgeYears: number; traits: Traits; avatar: Avatar }> = (() => {
+  const traits: Traits = {
+    temperament: 3,
+    ambition: 4,
+    sociability: 3,
+    riskTolerance: 4,
+    healthHabits: 3,
+    values: ["Loyalty", "Creativity"],
+    interests: ["Sketching", "Sea swimming"],
+    background: "Grew up in a small fishing town up the coast and left with one suitcase.",
+  };
+  const avatar = (hairColor: string, outfit: string, accessory: string | null): Avatar => ({
+    body: "average",
+    skin: "tan",
+    hair: "bob",
+    hairColor,
+    outfit,
+    accessory,
+  });
+  return {
+    fresh: { startAgeYears: 22, traits, avatar: avatar("auburn", "casual", null) },
+    midlife: { startAgeYears: 40, traits, avatar: avatar("auburn", "smart", "glasses") },
+    late: { startAgeYears: 60, traits, avatar: avatar("grey", "cozy", "glasses") },
+    twilight: { startAgeYears: 70, traits, avatar: avatar("grey", "cozy", "scarf") },
+  };
+})();
+
+const DEVICE_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 type IdParams = { Params: { id: string } };
 
@@ -45,8 +85,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const now = deps.now ?? (() => new Date());
   const service = new SimService(db, gateway, now);
   const app = Fastify({ logger: deps.logger ?? false });
-  // The Expo web build runs on another origin. Tighten this before any public deployment.
-  await app.register(cors, { origin: true });
+  // The web client runs on another origin. Set CORS_ORIGIN to restrict which ones may call the API.
+  await app.register(cors, { origin: deps.corsOrigins?.length ? deps.corsOrigins : true });
+
+  // Each request carries the device id of the browser or phone it came from.
+  const requestContext = new AsyncLocalStorage<{ deviceId?: string }>();
+  app.addHook("onRequest", (req, _reply, done) => {
+    const header = req.headers["x-device-id"];
+    const deviceId = typeof header === "string" && DEVICE_ID.test(header) ? header : undefined;
+    requestContext.run({ deviceId }, done);
+  });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) {
@@ -71,8 +119,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     reply.status(404).send({ error: { code: "not_found", message: "Route not found" } }),
   );
 
-  // Auth stub: every request is the dev user. Real auth replaces this later.
-  const currentUser = () => repo.ensureDevUser(db, now());
+  // Identity stub: one user per device id. Real auth replaces this later.
+  const currentUser = () => repo.ensureUser(db, requestContext.getStore()?.deviceId, now());
+  const timeTravel = Boolean(deps.devRoutes || deps.demoMode);
 
   async function ownedCharacter(id: string): Promise<Character> {
     const user = await currentUser();
@@ -83,7 +132,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return character;
   }
 
-  app.get("/health", async () => ({ ok: true, db: db.kind, llm: gateway.provider.name }));
+  app.get("/health", async () =>
+    HealthResponseSchema.parse({
+      ok: true,
+      db: db.kind,
+      llm: gateway.provider.name,
+      demoMode: Boolean(deps.demoMode),
+      timeTravel,
+    }),
+  );
+  app.get("/", async () => ({ ok: true, service: "life-sim API" }));
 
   app.post("/auth/session", async () =>
     SessionResponseSchema.parse({ token: "dev", user: await currentUser() }),
@@ -234,7 +292,46 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return CharacterResponseSchema.parse({ character: await service.resume(character.id) });
   });
 
-  if (deps.devRoutes) {
+  if (deps.demoMode) {
+    // Replaces this device's current life with a ready-made one at the chosen stage.
+    app.post("/dev/demo-preset", async (req, reply) => {
+      const body = DemoPresetRequestSchema.parse(req.body);
+      const preset = DEMO_PRESETS[body.preset];
+      const user = await currentUser();
+      const name = body.name ?? "Maya";
+
+      let story;
+      try {
+        story = await gateway.call(
+          "GenerateLifeStory",
+          { name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits },
+          { userId: user.id },
+        );
+      } catch (err) {
+        if (err instanceof GenerationFailedError) {
+          req.log.error(err);
+          throw new HttpError(502, "generation_failed", "Could not generate a life story. Try again.");
+        }
+        throw err;
+      }
+
+      const created = await db.tx(async (q) => {
+        if (user.activeCharacterId) await repo.deleteCharacter(q, user.activeCharacterId);
+        const draft = await repo.insertDraft(
+          q,
+          { userId: user.id, name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits, avatar: preset.avatar },
+          story,
+          now(),
+        );
+        const character = await repo.activateCharacter(q, draft.character.id, now());
+        await repo.setActiveCharacter(q, user.id, character.id);
+        return { character, lifeStory: draft.lifeStory };
+      });
+      return reply.status(201).send(CharacterDraftResponseSchema.parse(created));
+    });
+  }
+
+  if (timeTravel) {
     app.post<IdParams>("/dev/characters/:id/time-travel", async (req) => {
       const character = await ownedCharacter(req.params.id);
       const body = TimeTravelRequestSchema.parse(req.body);

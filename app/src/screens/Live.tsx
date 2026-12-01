@@ -26,6 +26,10 @@ import { Obituary } from "./Obituary";
 interface Props {
   character: Character;
   onNewLife: () => void;
+  /** Show the time-skip bar (development builds, and servers running in demo mode). */
+  timeSkip: boolean;
+  /** Demo servers: lets the tester jump to a ready-made life at another stage. */
+  onDemoPreset?: () => void;
 }
 
 const REFRESH_MS = 60_000;
@@ -35,7 +39,7 @@ const REFRESH_MS = 60_000;
  * state, ticks the clock locally between fetches, and refetches when the activity
  * ends, every minute, and whenever the app returns to the foreground.
  */
-export function Live({ character, onNewLife }: Props) {
+export function Live({ character, onNewLife, timeSkip, onDemoPreset }: Props) {
   const id = character.id;
   const [now, setNow] = useState<NowResponse | null>(null);
   const [events, setEvents] = useState<SimEvent[]>([]);
@@ -145,7 +149,7 @@ export function Live({ character, onNewLife }: Props) {
   const deceased = now.status === "deceased";
   const activity = now.currentActivity;
   const caption = activity
-    ? `${ACTIVITY_LABEL[activity.type] ?? activity.type} · ${activity.location}`
+    ? `${activity.note || (ACTIVITY_LABEL[activity.type] ?? activity.type)} · ${activity.location}`
     : "Between things";
 
   return (
@@ -181,6 +185,7 @@ export function Live({ character, onNewLife }: Props) {
             minuteOfDay={minuteOfDay(simMinutes)}
             avatar={character.avatar}
             needs={now.needs}
+            thoughts={activity?.thoughts}
             caption={caption}
             paused={now.status === "paused"}
           />
@@ -234,7 +239,7 @@ export function Live({ character, onNewLife }: Props) {
         <ErrorText>{error}</ErrorText>
       </ScrollView>
 
-      {__DEV__ && !deceased && <DevBar characterId={id} onJumped={refresh} />}
+      {timeSkip && !deceased && <DevBar characterId={id} onJumped={refresh} onDemoPreset={onDemoPreset} />}
 
       {activeDecision && (
         <Crossroads

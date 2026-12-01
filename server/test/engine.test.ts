@@ -10,7 +10,7 @@ const block = (
   endMin: number,
   activityType: PlanBlock["activityType"],
   sceneKey: PlanBlock["sceneKey"],
-): PlanBlock => ({ startMin, endMin, activityType, location: "somewhere", sceneKey, withNpcIds: [], note: "" });
+): PlanBlock => ({ startMin, endMin, activityType, location: "somewhere", sceneKey, withNpcIds: [], note: "", thoughts: [] });
 
 async function healthyRoutine(): Promise<PlanBlock[]> {
   const res = await new MockProvider().complete({

@@ -13,10 +13,16 @@
     "test": "vitest run",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w server && npm run typecheck -w app",
     "dev:web": "npm run web -w app",
-    "test:e2e": "node e2e/walkthrough.cjs"
+    "test:e2e": "node e2e/walkthrough.cjs",
+    "build:server": "npm run build -w server",
+    "start:server": "npm run start:prod -w server",
+    "build:web": "npm run build:web -w app"
   },
   "devDependencies": {
     "puppeteer-core": "^25.19.0",
     "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

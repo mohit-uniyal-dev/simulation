@@ -48,7 +48,7 @@ export async function makeWorld(provider: LlmProvider = new MockProvider()): Pro
   let clock = new Date("2026-01-01T00:00:00Z");
   const now = () => clock;
   const gateway = new LlmGateway(provider, { usage: usageStore(db), now });
-  const app = await buildApp({ db, gateway, now, devRoutes: true });
+  const app = await buildApp({ db, gateway, now, devRoutes: true, demoMode: true });
 
   const send = async (method: "GET" | "POST", url: string, payload?: unknown) => {
     const res = await app.inject({ method, url, payload: payload as any });

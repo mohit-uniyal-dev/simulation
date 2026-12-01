@@ -229,6 +229,9 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
       onLoadMore={loadMore}
       onClose={() => setDiaryOpen(false)}
       onNewLife={now.status === "deceased" ? undefined : startOver}
+      people={now.people}
+      want={now.want}
+      fear={now.fear}
     />
   );
 

@@ -128,6 +128,13 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - **Workplace art.** The generic work scene is replaced by the profession's own: classroom (blackboard, desks), hospital ward (bed, drip stand), research lab (bench with glassware), construction site (scaffold, mixer, cones, open sky). The student studies in the campus library; the designer keeps the studio.
 - **Work gear.** During `work` and `study` blocks only, the avatar wears a small cue: a backpack (student), a lanyard and ID card (teacher), a white coat and stethoscope (doctor), a lab coat with pens (scientist), a yellow hard hat (construction), headphones (designer). It comes off at home.
 
+### Diary drawer: Want, Fear and People
+- **Header.** Under the title, two single lines: a star and "Wants <text>", a warning mark and "Fears <text>". Each is one line, truncated if long.
+- **Tabs.** A segmented **Diary | People · N** toggle sits under them. Diary is the existing list and its Everything / Highlights filter. The stage is not touched.
+- **People.** One card per person, closest first, strained bonds at the bottom: a round vector portrait, the name, the role line ("Colleague · Kaveri Design Studio", "Family", or a phrase from their description), a **tier pill**, and one line on how things stand.
+- **Tier pills** run cold to warm: Estranged (red), Tense (amber), Acquaintance (grey), Close Friend (green), Confidant (teal, filled). The word is always shown, so colour is never the only signal. No numbers, no bars.
+- **Ripple chips** after a choice add the tier when a bond crossed one: "Tanvi +3 · Confidant".
+
 ### Scene and character polish
 - **Seats.** A character who is working, eating or resting is drawn on something: an office chair indoors, a stool at a stall or cafe, an armchair for an evening in. An evening in the living room is spent sitting.
 - **Scenes follow the caption.** Tea "in the staff room" is drawn in an indoor staff room (and "canteen" or "mess" in a canteen), whatever the scene key. A commute shows the vehicle the caption names first: auto, car, scooter, metro, bus, or a walk.

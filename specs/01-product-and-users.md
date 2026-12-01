@@ -37,6 +37,20 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - **One major crossroads a day.** Mornings and evenings in turn.
 - **No repeats inside a week.** A dilemma the character has faced, with the player or alone, does not come back for at least five game days. Each India career has seven of its own, so a month away sees all of them.
 
+### Bonds
+- How close the character is to each person is told as one of five **bond tiers**, never as a number or a meter: **Estranged**, **Tense**, **Acquaintance**, **Close Friend**, **Confidant**.
+- A bond moves through crossroads (the player's or the character's own), life events and time. Nudges never move it. Time only heals: a strained bond eases by a point a month, as far as civil.
+- Crossing into a new tier, up or down, is a moment: it is written in the diary, appears in the Catch-Up Card, and the ripple after a choice names the new tier.
+- **A Confidant steps in.** If the character has a Confidant outside the family when the debt crossroads comes, the "advance from work" option becomes that friend's interest-free loan.
+- The **People** tab in the Diary drawer lists everyone the character knows: portrait, role, tier and one line on how things stand.
+
+### Want and Fear
+- Each character has exactly **one Want** and **one Fear** at a time, shown as two lines in the Diary drawer header. Nothing about them appears on the stage.
+- They are concrete and checkable: "Save ₹40,000", "Reach Close Friend with Tanvi", "Keep Energy above 30 for 3 days"; "Fall into debt", "Become Tense with Raghav", "Hit Exhausted twice in a week".
+- **A Want fulfilled** lifts the mood, leaves the character Inspired for a day, is written up as a highlight, and a new Want of a different kind takes its place.
+- **A Fear come true** is a mild, recoverable dip in mood, written up the same way, and a new Fear takes its place. It never ends a life or locks anything.
+- They are not a to-do list. There is never more than one of each, and nothing is lost by ignoring them.
+
 ### Need nudges
 - Between crossroads the player can still do something. A need ring that has dipped **below 60** offers a nudge when tapped: one small thing to do right now ("Grab chai and a snack", "Text a friend", "Take a 20-minute power nap"), with what it costs and what it gives.
 - One tap does it. The same need cannot be nudged again for four game hours, and not while the character is asleep. A nudge that costs money is swapped for a free one when there is none.

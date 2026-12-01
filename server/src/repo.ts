@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   LIFE_STARTS_AT_MINUTES,
   NotificationPrefsSchema,
+  seedBond,
   type Avatar,
   type Character,
   type GenerateLifeStoryOutput,
@@ -80,6 +81,7 @@ function toSimState(r: Row): SimState {
     lowNeedsStreakDays: r.low_needs_streak_days,
     effects: r.effects ?? [],
     debtDays: r.debt_days ?? 0,
+    aims: r.aims ?? null,
   };
 }
 
@@ -140,7 +142,7 @@ export async function insertDraft(
   const id = randomUUID();
   const status: Character["status"] = opts.activate ? "active" : "draft";
   const startedAt = opts.activate ? lifeStart(now).toISOString() : null;
-  const npcs = story.npcs.map((n) => ({ id: randomUUID(), ...n }));
+  const npcs = story.npcs.map((n) => ({ id: randomUUID(), ...n, affinity: seedBond(n.affinity) }));
 
   await q.query(
     `WITH c AS (
@@ -206,7 +208,7 @@ export async function replaceDraftStory(
   characterId: string,
   story: GenerateLifeStoryOutput,
 ): Promise<{ character: Character; lifeStory: LifeStory }> {
-  const npcs = story.npcs.map((n) => ({ id: randomUUID(), ...n }));
+  const npcs = story.npcs.map((n) => ({ id: randomUUID(), ...n, affinity: seedBond(n.affinity) }));
   await q.query("DELETE FROM npcs WHERE character_id = $1", [characterId]);
   await q.query(
     `WITH l AS (

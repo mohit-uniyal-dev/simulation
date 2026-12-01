@@ -143,6 +143,23 @@ One row per provider call, including retries. `estimated` is true when token cou
 - Day 0: the decision is placed at 08:45 and has no high-risk option. Later days: 10:00 on even days, 18:30 on odd days.
 - **Emergency loan.** `SimState.debtDays` counts days that ended at or below zero. When it reaches 2 (and every third day after), the day's decision is replaced by the loan crossroads from `engine/loan.ts`: presenter is the family NPC, or a phone call when there is none; default option is to take it. Amounts before the money scale: loan 600, advance 360.
 
+### Bonds
+- **Scale.** A story gives each person an affinity on -100..100. It is stored at a quarter of that (`seedBond`), so a typical crossroads change of 3-10 moves a bond a tier in two or three choices. Migration 007 rescales lives that already exist.
+- **Tiers** (`shared/bonds.ts`): Estranged ≤ -15; Tense -14..-4; Acquaintance -3..7; Close Friend 8..19; Confidant ≥ 20.
+- **What moves a bond:** `npcAffinityDeltas` from a resolved decision (chosen or defaulted), and the monthly ease of +1 for anyone at -4 or below, up to -3. Nothing else.
+- **Crossing a tier** writes a `notable` event of importance 3 (so it is a diary highlight and a `major_event` notification) titled for the new tier, for example "Tanvi is a Confidant now" or "Things have turned Tense with Vikram". After a player's choice the ripple entry for that person carries `tier`.
+- **Confidant loan.** When the loan crossroads is raised and a non-family NPC is a Confidant, option `b` is "Accept <first name>'s interest-free loan": the full loan amount, mood +4, bond +2.
+- `GET /now` `people[]` gains `tier`, `tierLabel`, `roleLabel` and `status`.
+
+### Want and Fear
+- `SimState.aims = { want, fear, wantsDone, fearsMet }`; each aim is `{ kind, text, target?, npcId?, tier?, streak?, hits? }`. Rolled on the first read of a life and stored with the advance that changes them.
+- **Want kinds:** `save` (balance reaches `target`: the next multiple of 200 x money scale that is at least one step above the balance), `bond` (a named person reaches the next tier up), `energy` (lowest energy of the day stays above 30 for 3 game days running).
+- **Fear kinds:** `debt` (balance at or below zero), `bond_drop` (a named person falls a tier), `exhausted` (lowest energy of the day under 20 on two days within seven).
+- The engine reports one `dayEnds` entry per game day (`minEnergy`, closing `money`), so streaks are counted correctly across a long absence.
+- **Evaluation** happens whenever the simulation catches up. At most one Want and one Fear resolve per catch-up. Kinds take turns and a kind that does not apply is skipped.
+- **Payoff.** Want: mood +10, an `inspired` effect for one game day, a `notable` event "Got there: <text>". Fear: mood -8 and "It happened: <text>". Both are importance 3 and raise a `major_event` notification.
+- `GET /now` returns `want` and `fear` as `{ text }` or null.
+
 ### Need nudges
 - `POST /characters/:id/nudges { need }` → 201 `{ nudge, event, needs, money, statDeltas, readyAtSimMinutes }`. 400 when the need is 60 or more, the character is asleep or not active, or the same need was nudged in the last `NUDGE_COOLDOWN_MINUTES` (240).
 - The catalog is in the shared package (`nudges.ts`): energy (chai and a snack, or a free power nap), hunger (a proper meal, or the kitchen shelf), mood, health, social. It writes a `nudge_result` event of importance 1 and a `nudges` row.

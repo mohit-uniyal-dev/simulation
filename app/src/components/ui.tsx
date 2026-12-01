@@ -179,7 +179,8 @@ export function RippleChips({ ripple, locale, onDark }: { ripple: Ripple; locale
   }
   const money = Math.round(ripple.statDeltas.money ?? 0);
   if (money) items.push(chip("money", `${money > 0 ? "+" : ""}${formatMoney(money, locale)}`, money > 0 ? "up" : "down"));
-  for (const p of ripple.people) items.push(chip(`p-${p.name}`, `${p.name} ${sign(p.delta)}${Math.abs(p.delta)}`, p.delta > 0 ? "up" : "down"));
+  // A change that carried the bond into a new tier names the tier.
+  for (const p of ripple.people) items.push(chip(`p-${p.name}`, `${p.name} ${sign(p.delta)}${Math.abs(p.delta)}${p.tier ? ` · ${p.tier}` : ""}`, p.delta > 0 ? "up" : "down"));
   if (ripple.effect) items.push(chip("effect", ripple.effect.label, "effect", EFFECT_ICON[ripple.effect.kind]));
   if (items.length === 0) return <Text style={[styles.hint, onDark && { color: colors.onGlassMuted }]}>Nothing much changed.</Text>;
   return <View style={styles.rippleRow}>{items}</View>;

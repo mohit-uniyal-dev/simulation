@@ -4,6 +4,7 @@ export * from "./locales";
 export * from "./professions";
 export * from "./people";
 export * from "./nudges";
+export * from "./bonds";
 export * from "./schemas/entities";
 export * from "./schemas/ai";
 export * from "./schemas/api";

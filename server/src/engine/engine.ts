@@ -115,6 +115,10 @@ export interface EngineResult {
   death: { atSimMinutes: number; cause: CauseOfDeath } | null;
   /** Skipped days (no stored plan) whose end was crossed in this run. */
   skippedDays: number;
+  /** One entry per game day that ended in this run: the lowest energy of the day and the closing balance. */
+  dayEnds: { day: number; minEnergy: number; money: number }[];
+  /** Paydays crossed in this run. */
+  monthsElapsed: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -177,6 +181,9 @@ export function advance(input: EngineInput): EngineResult {
   const appliedEventIds: string[] = [];
   let death: EngineResult["death"] = null;
   let skippedDays = 0;
+  const dayEnds: EngineResult["dayEnds"] = [];
+  let monthsElapsed = 0;
+  let dayMinEnergy = needs[ENERGY]!;
 
   const scheduled = [...input.scheduled].sort(
     (a, b) => a.atSimMinutes - b.atSimMinutes || a.id.localeCompare(b.id),
@@ -238,6 +245,7 @@ export function advance(input: EngineInput): EngineResult {
       const scaled = { ...budget, pay: (budget.pay / packFor(input.locale).moneyScale) * moneyScale, rent: (budget.rent / packFor(input.locale).moneyScale) * moneyScale };
       const net = Math.round(scaled.pay - scaled.rent);
       money += net;
+      monthsElapsed++;
       events.push({
         simMinutes: dayEnd - 1,
         activityType: null,
@@ -269,6 +277,9 @@ export function advance(input: EngineInput): EngineResult {
         decisionId: null,
       });
     }
+
+    dayEnds.push({ day, minEnergy: dayMinEnergy / UNITS, money });
+    dayMinEnergy = needs[ENERGY]!;
 
     // Mortality: one seeded draw per game day against the summed daily risks.
     const rng = seededRng(characterId, day, "mortality");
@@ -397,6 +408,7 @@ export function advance(input: EngineInput): EngineResult {
     if (needs[ENERGY]! < 10 * UNITS) wear += 10;
     if (needs[MOOD]! < 10 * UNITS) wear += 3;
     if (wear) needs[HEALTH] = Math.max(0, needs[HEALTH]! - wear);
+    if (needs[ENERGY]! < dayMinEnergy) dayMinEnergy = needs[ENERGY]!;
 
     if (mod === block.endMin - 1) {
       // What this part of the day cost: a fare, a chai, a dinner out. Home is free.
@@ -432,5 +444,7 @@ export function advance(input: EngineInput): EngineResult {
     appliedEventIds,
     death: finalDeath,
     skippedDays,
+    dayEnds,
+    monthsElapsed,
   };
 }

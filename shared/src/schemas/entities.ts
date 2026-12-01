@@ -227,6 +227,23 @@ export const EffectRequestSchema = z.object({
   days: z.number().int().min(1).max(2),
 });
 
+/** One Want or one Fear. `kind` says what is checked; the other fields are its target and progress. */
+export const AimSchema = z.object({
+  kind: z.string(),
+  text: z.string(),
+  target: z.number().optional(),
+  npcId: z.string().optional(),
+  tier: z.number().int().optional(),
+  streak: z.number().int().optional(),
+  hits: z.array(z.number().int()).optional(),
+});
+export const AimsSchema = z.object({
+  want: AimSchema,
+  fear: AimSchema,
+  wantsDone: z.number().int().default(0),
+  fearsMet: z.number().int().default(0),
+});
+
 export const SimStateSchema = z.object({
   characterId: IdSchema,
   lastAdvancedSimMinutes: z.number().int().min(0),
@@ -238,6 +255,7 @@ export const SimStateSchema = z.object({
   effects: z.array(StatusEffectSchema).default([]),
   /** Days in a row that ended with nothing in the bank. */
   debtDays: z.number().int().min(0).default(0),
+  aims: AimsSchema.nullable().default(null),
 });
 
 // ---------- DayPlan ----------
@@ -360,7 +378,8 @@ export const MemorySchema = z.object({
 /** Everything a resolved choice changed, with names resolved, ready to show. */
 export const RippleSchema = z.object({
   statDeltas: StatDeltasSchema,
-  people: z.array(z.object({ name: z.string(), delta: z.number().int() })),
+  /** `tier` is set when the change carried the bond into a new tier. */
+  people: z.array(z.object({ name: z.string(), delta: z.number().int(), tier: z.string().optional() })),
   effect: StatusEffectSchema.nullable().default(null),
 });
 
@@ -410,4 +429,6 @@ export type EffectRequest = z.infer<typeof EffectRequestSchema>;
 export type DefaultOutcome = z.infer<typeof DefaultOutcomeSchema>;
 export type Presenter = z.infer<typeof PresenterSchema>;
 export type Ripple = z.infer<typeof RippleSchema>;
+export type Aim = z.infer<typeof AimSchema>;
+export type Aims = z.infer<typeof AimsSchema>;
 export type NotificationEvent = z.infer<typeof NotificationEventSchema>;

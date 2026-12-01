@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ERROR_CODES } from "../constants";
+import { BOND_TIER_IDS } from "../bonds";
 import { DEFAULT_PROFESSION } from "../professions";
 import {
   AvatarSchema,
@@ -78,7 +79,24 @@ export const NowResponseSchema = z.object({
   /** Active status effects, including a derived "exhausted" when energy is very low. */
   effects: z.array(StatusEffectSchema),
   /** The people in this life, for visitors on the stage. */
-  people: z.array(z.object({ id: z.string(), name: z.string(), role: NpcRoleSchema, affinity: z.number() })),
+  people: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      role: NpcRoleSchema,
+      affinity: z.number(),
+      /** The bond, as a tier. */
+      tier: z.enum(BOND_TIER_IDS),
+      tierLabel: z.string(),
+      /** "Colleague · Kaveri Design Studio" */
+      roleLabel: z.string(),
+      /** One line on how things stand. */
+      status: z.string(),
+    }),
+  ),
+  /** The one thing they want and the one thing they fear, right now. */
+  want: z.object({ text: z.string() }).nullable(),
+  fear: z.object({ text: z.string() }).nullable(),
   /** The newest diary line, for the diary handle. */
   latestEntry: z.object({ title: z.string(), simMinutes: z.number().int() }).nullable(),
   /** Unread notification events, newest first. */

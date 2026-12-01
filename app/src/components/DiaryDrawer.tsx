@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { formatSimClock, type SimEvent } from "@sim/shared";
+import { formatSimClock, presentationForName, type NowResponse, type SimEvent } from "@sim/shared";
 import { NATIVE } from "../anim";
 import { Icon, type IconName } from "../art/Icons";
+import { avatarForPerson } from "../options";
 import { ACTIVITY_ICON } from "../scenes";
+import { AvatarBust } from "./Avatar";
 import { colors, fonts, radius, space } from "../theme";
 import { Button, Chip } from "./ui";
 
@@ -52,10 +54,51 @@ interface DrawerProps {
   title?: string;
   /** When set, the header offers to end this life early. Resolves once the life has ended. */
   onNewLife?: () => Promise<void>;
+  /** Everyone the character knows, for the People tab. */
+  people?: NowResponse["people"];
+  /** The one thing they want and the one thing they fear, shown in the header. */
+  want?: { text: string } | null;
+  fear?: { text: string } | null;
+}
+
+type Person = NowResponse["people"][number];
+
+/** Bond tiers read as colour as well as words: cold to warm. */
+const TIER_STYLE: Record<Person["tier"], { bg: string; fg: string }> = {
+  estranged: { bg: colors.danger, fg: "#FFFFFF" },
+  tense: { bg: colors.marigoldSoft, fg: "#8A5A06" },
+  acquaintance: { bg: "#E6E8F3", fg: colors.muted },
+  close_friend: { bg: colors.goodSoft, fg: "#1F7A4D" },
+  confidant: { bg: colors.primary, fg: "#FFFFFF" },
+};
+
+/** One person: who they are to the character, how close, and how things stand. */
+function PersonRow({ person }: { person: Person }) {
+  const tier = TIER_STYLE[person.tier];
+  return (
+    <View style={styles.person} testID="person-row">
+      <AvatarBust avatar={avatarForPerson(person.name, person.role)} gender={presentationForName(person.name)} size={48} />
+      <View style={{ flex: 1 }}>
+        <View style={styles.personTop}>
+          <Text style={styles.personName} numberOfLines={1}>
+            {person.name}
+          </Text>
+          <View style={[styles.tier, { backgroundColor: tier.bg }]} testID={`tier-${person.tier}`}>
+            <Text style={[styles.tierText, { color: tier.fg }]}>{person.tierLabel}</Text>
+          </View>
+        </View>
+        <Text style={styles.personRole} numberOfLines={1}>
+          {person.roleLabel}
+        </Text>
+        <Text style={styles.personStatus}>{person.status}</Text>
+      </View>
+    </View>
+  );
 }
 
 /** The diary: newest first, grouped by game day. Slides up over the stage; drag the header down to close. */
-export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose, title = "Diary", onNewLife }: DrawerProps) {
+export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose, title = "Diary", onNewLife, people = [], want, fear }: DrawerProps) {
+  const [tab, setTab] = useState<"diary" | "people">("diary");
   const [confirming, setConfirming] = useState(false);
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState("");
@@ -138,11 +181,64 @@ export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose,
               </View>
             </View>
           )}
-          <View style={styles.filters}>
-            <Chip testID="diary-filter-all" label="Everything" selected={filter === "all"} onPress={() => setFilter("all")} />
-            <Chip testID="diary-filter-highlights" label="Highlights" selected={filter === "highlights"} onPress={() => setFilter("highlights")} />
-          </View>
+          {(want || fear) && (
+            <View style={styles.aims}>
+              {want && (
+                <View style={styles.aim} testID="want-line">
+                  <Icon name="star" size={13} color={colors.marigold} />
+                  <Text style={styles.aimKind}>Wants</Text>
+                  <Text style={styles.aimText} numberOfLines={1}>
+                    {want.text}
+                  </Text>
+                </View>
+              )}
+              {fear && (
+                <View style={styles.aim} testID="fear-line">
+                  <Icon name="warning" size={13} color={colors.danger} />
+                  <Text style={styles.aimKind}>Fears</Text>
+                  <Text style={styles.aimText} numberOfLines={1}>
+                    {fear.text}
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+          {people.length > 0 && (
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {(["diary", "people"] as const).map((key) => (
+                <Pressable
+                  key={key}
+                  testID={`diary-tab-${key}`}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === key }}
+                  aria-selected={tab === key}
+                  onPress={() => setTab(key)}
+                  style={[styles.tab, tab === key && styles.tabOn]}
+                >
+                  <Text style={[styles.tabText, tab === key && styles.tabTextOn]}>{key === "diary" ? "Diary" : `People · ${people.length}`}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {tab === "diary" && (
+            <View style={styles.filters}>
+              <Chip testID="diary-filter-all" label="Everything" selected={filter === "all"} onPress={() => setFilter("all")} />
+              <Chip testID="diary-filter-highlights" label="Highlights" selected={filter === "highlights"} onPress={() => setFilter("highlights")} />
+            </View>
+          )}
         </View>
+        {tab === "people" ? (
+          <ScrollView contentContainerStyle={styles.list}>
+            <View testID="people-list" style={{ gap: space.sm }}>
+              {/* Closest first; the strained ones are at the bottom, not hidden. */}
+              {[...people]
+                .sort((a, b) => b.affinity - a.affinity)
+                .map((p) => (
+                  <PersonRow key={p.id} person={p} />
+                ))}
+            </View>
+          </ScrollView>
+        ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {shown.length === 0 ? (
             <Text style={styles.empty}>{events.length === 0 ? "Nothing has happened yet. Give it a moment." : "No highlights yet. The quiet days count too."}</Text>
@@ -174,6 +270,7 @@ export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose,
           )}
           {hasMore && <Button variant="secondary" label="Show earlier entries" onPress={onLoadMore} busy={loadingMore} />}
         </ScrollView>
+        )}
       </Animated.View>
     </View>
   );
@@ -200,7 +297,23 @@ const styles = StyleSheet.create({
   end: { flex: 1, minHeight: 50, borderRadius: radius.md, backgroundColor: colors.danger, alignItems: "center", justifyContent: "center", borderBottomWidth: 4, borderBottomColor: "#B5363A" },
   endText: { fontSize: 16, fontFamily: fonts.display, color: "#FFFFFF" },
   close: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
-  filters: { flexDirection: "row", gap: space.sm, marginTop: 4 },
+  filters: { flexDirection: "row", gap: space.sm, marginTop: space.sm },
+  aims: { gap: 3, marginTop: 2 },
+  aim: { flexDirection: "row", alignItems: "center", gap: 6 },
+  aimKind: { fontSize: 12, fontFamily: fonts.display, color: colors.muted, textTransform: "uppercase", letterSpacing: 0.6, width: 48 },
+  aimText: { flex: 1, fontSize: 14, fontFamily: fonts.bodyMedium, color: colors.ink },
+  tabs: { flexDirection: "row", backgroundColor: colors.bg, borderRadius: radius.pill, padding: 3, marginTop: space.sm },
+  tab: { flex: 1, minHeight: 38, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  tabOn: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  tabText: { fontSize: 14, fontFamily: fonts.bodyMedium, color: colors.muted },
+  tabTextOn: { color: colors.ink, fontFamily: fonts.display },
+  person: { flexDirection: "row", gap: space.md, alignItems: "flex-start", backgroundColor: colors.card, borderRadius: radius.md, padding: space.md },
+  personTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  personName: { flex: 1, fontSize: 16, fontFamily: fonts.display, color: colors.ink },
+  personRole: { fontSize: 12, fontFamily: fonts.body, color: colors.muted },
+  personStatus: { fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.ink, marginTop: 4 },
+  tier: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
+  tierText: { fontSize: 12, fontFamily: fonts.bodyMedium },
   list: { padding: space.lg, paddingBottom: 40, gap: space.md },
   empty: { fontSize: 14, fontFamily: fonts.body, color: colors.muted },
   day: { fontSize: 13, fontFamily: fonts.display, color: colors.muted, textTransform: "uppercase", letterSpacing: 0.8, marginTop: space.md, marginBottom: 6 },

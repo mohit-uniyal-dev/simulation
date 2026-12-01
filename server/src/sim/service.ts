@@ -4,8 +4,14 @@ import {
   SCENE_KEYS,
   SIM_MINUTES_PER_DAY,
   ageYearsAt,
+  CONFIDANT,
   GAME_DAYS_PER_MONTH,
   NUDGE_BELOW,
+  bondMilestone,
+  bondRoleLabel,
+  bondStatus,
+  bondTier,
+  bondTierIndex,
   NUDGE_COOLDOWN_MINUTES,
   NEED_KEYS,
   nudgeFor,
@@ -36,7 +42,7 @@ import {
 import type { Db } from "../db";
 import { DECISION_POOL, fallbackConsequence, templateNarrative } from "../engine/content";
 import { activityAt, advance, blockAt, type EngineEvent, type EngineState, type ScheduledEffect } from "../engine/engine";
-import { activeEffects, effectFor } from "../engine/effects";
+import { activeEffects, effectFor, effectLabel } from "../engine/effects";
 import { loanDecision } from "../engine/loan";
 import { pick, seededRng } from "../engine/rng";
 import { HttpError } from "../errors";
@@ -44,6 +50,7 @@ import { GenerationFailedError, type LlmGateway } from "../llm/gateway";
 import * as repo from "../repo";
 import type { Bundle } from "../repo";
 import * as batch from "../repo-batch";
+import { evaluateAims, firstAims, type DayEnd } from "./aims";
 import type { AdvanceWrites, EventRow, NewNotification } from "../repo-batch";
 import * as sim from "../repo-sim";
 
@@ -121,7 +128,14 @@ export class SimService {
     const { character, story } = bundle;
     if (character.status !== "active") return bundle;
     const target = this.simNow(character);
-    if (target <= bundle.state.lastAdvancedSimMinutes) return bundle;
+    if (target <= bundle.state.lastAdvancedSimMinutes) {
+      // The very first read of a life: nothing to simulate yet, but it needs its first Want and Fear.
+      if (bundle.state.aims) return bundle;
+      const people = await sim.getNpcs(this.db, characterId);
+      const aims = firstAims({ characterId, locale: character.locale, money: bundle.state.money, people, dayEnds: [] });
+      await batch.saveAims(this.db, characterId, aims);
+      return { ...bundle, state: { ...bundle.state, aims } };
+    }
 
     const fromDay = simDayOf(bundle.state.lastAdvancedSimMinutes);
     const targetDay = simDayOf(target);
@@ -167,6 +181,8 @@ export class SimService {
     };
     const missed: NewNotification[] = [];
     let skipped = 0;
+    const dayEnds: DayEnd[] = [];
+    let months = 0;
     let death: ReturnType<typeof advance>["death"] = null;
 
     const step = (until: number, effects: ScheduledEffect[]) => {
@@ -227,6 +243,8 @@ export class SimService {
       }
       writes.appliedEventIds.push(...result.appliedEventIds);
       skipped += result.skippedDays;
+      dayEnds.push(...result.dayEnds);
+      months += result.monthsElapsed;
       death = result.death;
     };
 
@@ -260,6 +278,60 @@ export class SimService {
       step(target, scheduled.filter((s) => s.atSimMinutes >= targetDayStart));
     }
 
+    // Bonds and aims: what the days just simulated did to the people around them, and to
+    // the one thing they want and the one thing they fear.
+    let aims = bundle.state.aims ?? null;
+    let aimsChanged = false;
+    void aimsChanged;
+    if (!death) {
+      const at = Math.max(0, writes.state.lastAdvancedSimMinutes - 1);
+      const milestone = (title: string, narrative: string, statDeltas: StatDeltas = {}) => {
+        writes.events.push(
+          ...stored([{ simMinutes: at, activityType: null, sceneKey: null, location: null, withNpcIds: [], title, narrative, statDeltas, importance: 3, kind: "notable", decisionId: null }]),
+        );
+        missed.push({
+          id: randomUUID(),
+          userId: character.userId,
+          kind: "major_event",
+          title,
+          body: narrative,
+          decisionId: null,
+          payload: { narrative, ripple: rippleOf(statDeltas, [], npcNames, null) },
+          dueSimMinutes: at,
+        });
+      };
+
+      // Time heals: a strained bond eases by a point each month, as far as civil.
+      if (months > 0) {
+        for (const n of npcs) {
+          if (n.affinity <= -4) writes.npcDeltas.push({ id: n.id, delta: Math.min(months, -3 - n.affinity) });
+        }
+      }
+      const moved = new Map<string, number>();
+      for (const d of writes.npcDeltas) moved.set(d.id, (moved.get(d.id) ?? 0) + d.delta);
+      const people = npcs.map((n) => ({ id: n.id, name: n.name, role: n.role, affinity: clamp(n.affinity + (moved.get(n.id) ?? 0), -100, 100) }));
+      for (const n of npcs) {
+        const now = people.find((p) => p.id === n.id)!;
+        const crossed = bondMilestone(n.affinity, now.affinity, n.name, character.name);
+        if (crossed) milestone(crossed.title, crossed.narrative);
+      }
+
+      const checked = evaluateAims(aims, { characterId, locale: character.locale, money: writes.state.money, people, dayEnds });
+      for (const outcome of checked.outcomes) {
+        if (outcome.type === "want") {
+          writes.state.needs = { ...writes.state.needs, mood: clamp(writes.state.needs.mood + 10, 0, 100) };
+          writes.state.effects = [{ kind: "inspired", untilSimMinutes: at + SIM_MINUTES_PER_DAY, label: effectLabel("inspired"), sourceDecisionId: null }];
+          milestone(`Got there: ${outcome.text}`, `${character.name} wanted this, and it happened. A good day.`, { mood: 10 });
+        } else {
+          writes.state.needs = { ...writes.state.needs, mood: clamp(writes.state.needs.mood - 8, 0, 100) };
+          milestone(`It happened: ${outcome.text}`, `The thing ${character.name} was afraid of. It stings, and it will pass.`, { mood: -8 });
+        }
+      }
+      aims = checked.aims;
+      aimsChanged = checked.changed;
+      if (aimsChanged) writes.aims = aims;
+    }
+
     // Keep the most recent missed moments; a long absence should not flood the queue.
     writes.notifications.push(...missed.sort((a, b) => b.dueSimMinutes - a.dueSimMinutes).slice(0, 6));
 
@@ -279,7 +351,7 @@ export class SimService {
         ? batch.upsertPendingRecap(this.db, randomUUID(), characterId, fromDay, targetDay - 1, before, after, this.now())
         : null,
     ]);
-    return { character, story, state: { ...writes.state, characterId, debtDays: writes.state.debtDays ?? 0 } };
+    return { character, story, state: { ...writes.state, characterId, debtDays: writes.state.debtDays ?? 0, aims } };
   }
 
   /** Builds today's plan: from the LLM when available and under the cap, otherwise from the routine. */
@@ -338,9 +410,14 @@ export class SimService {
 
     // One major crossroads a day. Two days running with nothing in the bank, and it is the call from home.
     const family = npcs.find((n) => n.role === "family" && n.alive !== false) ?? null;
+    // Their closest Confidant outside the family, if they have one.
+    const confidant =
+      npcs
+        .filter((n) => n.role !== "family" && n.alive !== false && bondTierIndex(n.affinity) === CONFIDANT)
+        .sort((a, b) => b.affinity - a.affinity)[0] ?? null;
     const inDebt = (state.debtDays ?? 0) >= 2 && (state.debtDays ?? 0) % 3 === 2;
     const todaysDecisions = inDebt
-      ? [loanDecision(character.name, state.money, character.locale, family ? { id: family.id, name: family.name } : null, nowMinutes - dayStart)]
+      ? [loanDecision(character.name, state.money, character.locale, family ? { id: family.id, name: family.name } : null, nowMinutes - dayStart, confidant ? { id: confidant.id, name: confidant.name } : null)]
       : plan.decisions.slice(0, 1);
 
     const knownNpcs = new Set(npcs.map((n) => n.id));
@@ -441,7 +518,21 @@ export class SimService {
       lowCash: state.money < packFor(character.locale).lowCash,
       daysToPayday: GAME_DAYS_PER_MONTH - (simDay % GAME_DAYS_PER_MONTH),
       effects: living ? activeEffects(state.effects, state.needs.energy, simMinutes) : [],
-      people: npcs.map((n) => ({ id: n.id, name: n.name, role: n.role, affinity: n.affinity })),
+      people: npcs.map((n) => {
+        const tier = bondTier(n.affinity);
+        return {
+          id: n.id,
+          name: n.name,
+          role: n.role,
+          affinity: n.affinity,
+          tier: tier.id,
+          tierLabel: tier.label,
+          roleLabel: bondRoleLabel(n.role, story.facts.employer, n.summary),
+          status: bondStatus(n.affinity, n.name, character.name),
+        };
+      }),
+      want: living && state.aims ? { text: state.aims.want.text } : null,
+      fear: living && state.aims ? { text: state.aims.fear.text } : null,
       latestEntry,
       notifications,
     };
@@ -708,7 +799,14 @@ export class SimService {
       const npcRoles = Object.fromEntries(npcs.map((n) => [n.id, n.role]));
       const npcNames = new Map(npcs.map((n) => [n.id, n.name]));
       const effect = consequence.fatal ? null : effectFor(consequence, npcRoles, simNow, decision.id);
-      const ripple = rippleOf(consequence.statDeltas, consequence.npcAffinityDeltas, npcNames, effect);
+      const crossings = consequence.fatal
+        ? []
+        : consequence.npcAffinityDeltas.flatMap((d) => {
+            const npc = npcs.find((n) => n.id === d.npcId);
+            const crossed = npc ? bondMilestone(npc.affinity, clamp(npc.affinity + d.delta, -100, 100), npc.name, character.name) : null;
+            return crossed && npc ? [{ npcId: npc.id, ...crossed }] : [];
+          });
+      const ripple = rippleOf(consequence.statDeltas, consequence.npcAffinityDeltas, npcNames, effect, new Map(crossings.map((c) => [c.npcId, c.tier])));
 
       const needs = { ...state.needs };
       for (const k of NEED_KEYS) needs[k] = clamp(needs[k] + (consequence.statDeltas[k] ?? 0), 0, 100);
@@ -733,6 +831,9 @@ export class SimService {
           decisionId: decision.id,
         },
       ];
+      for (const c of crossings) {
+        events.push({ ...blank, simMinutes: simNow, title: c.title, narrative: c.narrative, statDeltas: {}, importance: 3, kind: "notable", decisionId: null });
+      }
       const cause = { category: "risky_decision" as const, description: consequence.narrative };
       if (consequence.fatal) {
         events.push({
@@ -833,12 +934,14 @@ function rippleOf(
   affinity: { npcId: string; delta: number }[],
   npcNames: Map<string, string>,
   effect: StatusEffect | null,
+  /** Tier labels for bonds this change carried into a new tier, by NPC id. */
+  crossed: Map<string, string> = new Map(),
 ): Ripple {
   return {
     statDeltas,
     people: affinity
       .filter((a) => npcNames.has(a.npcId) && a.delta !== 0)
-      .map((a) => ({ name: npcNames.get(a.npcId)!.split(" ")[0]!, delta: a.delta })),
+      .map((a) => ({ name: npcNames.get(a.npcId)!.split(" ")[0]!, delta: a.delta, ...(crossed.has(a.npcId) ? { tier: crossed.get(a.npcId)! } : {}) })),
     effect,
   };
 }

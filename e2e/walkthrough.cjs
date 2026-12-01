@@ -312,6 +312,31 @@ async function walkthrough(page, step) {
   const journalTop = await page.$eval(T("timeline"), (el) => el.textContent.slice(0, 200));
   step("choice is written to the diary", journalTop.includes("Chose:"), journalTop.slice(0, 60));
   await shot("09-diary.png");
+
+  // 4a. The drawer header carries one Want and one Fear; the People tab shows bonds as tiers
+  const want = await text(T("want-line"));
+  const fear = await text(T("fear-line"));
+  step("the diary header shows one Want and one Fear", want.includes("Save ₹40,000") && fear.includes("Fall into debt"), `${want} | ${fear}`);
+  await page.click(T("diary-tab-people"));
+  await wait(T("people-list"));
+  const peopleText = await text(T("people-list"));
+  const tiers = await page.$$eval(`${T("people-list")} [data-testid^="tier-"]`, (els) => els.map((e) => e.textContent));
+  step(
+    "People lists everyone with a portrait, a role and a bond tier, and no numbers",
+    (await count(T("person-row"))) === 5 &&
+      tiers.includes("Close Friend") &&
+      tiers.includes("Tense") &&
+      tiers.includes("Acquaintance") &&
+      peopleText.includes("Colleague · Kaveri Design Studio") &&
+      peopleText.includes("frosty with Vikram") &&
+      !/[+−-]\d/.test(peopleText) &&
+      (await count(`${T("people-list")} [data-testid^="avatar-"]`)) === 5,
+    tiers.join(", "),
+  );
+  await shot("09a-people.png");
+  step("the stage is untouched by all of this", (await count(`${T("scene-card")} ${T("want-line")}`)) === 0 && (await count(`${T("scene-card")} ${T("person-row")}`)) === 0);
+  await page.click(T("diary-tab-diary"));
+  await wait(T("timeline"));
   await page.click(T("diary-close"));
   await gone(T("diary-drawer"));
 

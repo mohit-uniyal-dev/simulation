@@ -13,7 +13,7 @@ import {
   type Presenter,
   type Profession,
 } from "@sim/shared";
-import { isLoanDecision, loanOutcome } from "../engine/loan";
+import { confidantIn, isLoanDecision, loanOutcome } from "../engine/loan";
 import { seededRng } from "../engine/rng";
 import { GLOBAL_PACK } from "./packs/global";
 import { INDIA_PACK } from "./packs/india";
@@ -302,7 +302,9 @@ export function resolveDecision(
 
   if (isLoanDecision(input.decision.options)) {
     const family = (input.npcs ?? []).find((n) => n.role === "family") ?? null;
-    return loanOutcome(option.id, name, input.locale?.code, family);
+    const friend = confidantIn(input.decision.options);
+    const confidant = friend ? ((input.npcs ?? []).find((n) => n.name.split(" ")[0] === friend) ?? null) : null;
+    return loanOutcome(option.id, name, input.locale?.code, family, confidant);
   }
 
   const authored = BY_OPTIONS.get(optionsKey(input.decision.options))?.outcomes[option.id];

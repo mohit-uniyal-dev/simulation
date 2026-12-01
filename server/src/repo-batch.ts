@@ -1,4 +1,5 @@
 import type {
+  Aims,
   Character,
   CurrentActivity,
   NotificationEvent,
@@ -64,6 +65,8 @@ export interface AdvanceWrites {
   npcDeltas: { id: string; delta: number }[];
   /** Notification events to queue. */
   notifications: NewNotification[];
+  /** The Want and Fear, when they changed. */
+  aims?: Aims | null;
 }
 
 export type NewNotification = Omit<NotificationEvent, "characterId"> & { userId: string };
@@ -87,7 +90,7 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
   await q.query(
     `WITH st AS (
        UPDATE sim_states SET last_advanced_sim_minutes = $2, current_activity = $3::jsonb, needs = $4::jsonb,
-         money = $5, health_risk = $6, low_needs_streak_days = $7, effects = $13::jsonb, debt_days = $16 WHERE character_id = $1::uuid
+         money = $5, health_risk = $6, low_needs_streak_days = $7, effects = $13::jsonb, debt_days = $16, aims = COALESCE($17::jsonb, aims) WHERE character_id = $1::uuid
      ), pl AS (
        INSERT INTO day_plans (character_id, sim_day, source, blocks, created_at)
        SELECT $1::uuid, x.sim_day, x.source, x.blocks, x.created_at
@@ -154,8 +157,14 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
       json(w.npcDeltas),
       json(notificationRecords(w.notifications, now)),
       s.debtDays ?? 0,
+      w.aims ? json(w.aims) : null,
     ],
   );
+}
+
+/** Stores the first Want and Fear of a life. Later changes are stored with the advance that caused them. */
+export async function saveAims(q: Queryable, characterId: string, aims: Aims) {
+  await q.query("UPDATE sim_states SET aims = $2::jsonb WHERE character_id = $1::uuid AND aims IS NULL", [characterId, json(aims)]);
 }
 
 /** Stores a need nudge: the new needs and balance, its diary line, and the nudge itself. */

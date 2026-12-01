@@ -241,6 +241,40 @@ const SCENES: Record<string, SceneDef> = {
     ambient: { kind: "dust" },
   },
 
+  // ----- Break rooms, chosen from the caption (see sceneFor) -----
+  staff_room: {
+    label: "Staff room",
+    wall: ["#EFE6D2", "#E3D7BC"],
+    floor: ["#A98C68", "#927654"],
+    outdoors: false,
+    props: [
+      { name: "diningTable", x: 68, size: 44, depth: 30 },
+      { name: "cabinet", x: 10, size: 22, depth: 82 },
+      { name: "plant", x: 93, size: 16, depth: 70 },
+    ],
+    wallProps: [
+      { name: "noticeBoard", x: 70, y: 21, size: 26 },
+      { name: "wallClock", x: 44, y: 22, size: 10 },
+    ],
+    window: { x: 20, y: 16 },
+    lamp: { x: 50, depth: 100, height: 2.4 },
+    ambient: { kind: "steam", x: 66 },
+  },
+  canteen: {
+    label: "Canteen",
+    wall: ["#F3E4C4", "#EAD5A8"],
+    floor: ["#B58C62", "#9E764D"],
+    outdoors: false,
+    props: [
+      { name: "cafeCounter", x: 15, size: 36, depth: 85 },
+      { name: "diningTable", x: 68, size: 44, depth: 30 },
+    ],
+    wallProps: [{ name: "wallClock", x: 76, y: 20, size: 10 }],
+    window: { x: 46, y: 16 },
+    lamp: { x: 50, depth: 100, height: 2.4 },
+    ambient: { kind: "steam", x: 66 },
+  },
+
   // ----- Workplaces by starter profession (chosen by PROFESSION_SCENES below) -----
   work_classroom: {
     label: "Classroom",
@@ -415,9 +449,74 @@ const PROFESSION_SCENES: Record<string, Record<string, { label?: string; variant
   designer: { office_desk_work: { label: "Design studio" } },
 };
 
-/** The scene to draw for a key, dressed for the character's work and country. */
-export function sceneFor(key: string | null | undefined, locale?: string | null, profession?: string | null): SceneDef {
+/** How someone gets around, read from the caption, so the street shows what the words say. */
+const VEHICLES: [RegExp, string][] = [
+  [/\bauto\b|rickshaw/, "auto"],
+  [/\bcar\b|\bdrive\b|driving|\bcab\b|taxi/, "car"],
+  [/scoot|\bbike\b|pillion/, "scooter"],
+  [/metro|\btrain\b|\blocal\b/, "metro"],
+  [/\bbus\b|tram/, "bus"],
+  [/\bwalk|on foot/, "walk"],
+];
+
+const STREET: Record<string, FloorProp[]> = {
+  auto: [
+    { name: "auto", x: 72, size: 46, depth: 48 },
+    { name: "streetLamp", x: 96, size: 24, depth: 78 },
+    { name: "tree", x: 5, size: 30, depth: 96 },
+  ],
+  car: [
+    { name: "car", x: 71, size: 54, depth: 46 },
+    { name: "streetLamp", x: 96, size: 24, depth: 78 },
+    { name: "tree", x: 5, size: 30, depth: 96 },
+  ],
+  scooter: [
+    { name: "scooter", x: 74, size: 38, depth: 40 },
+    { name: "streetLamp", x: 96, size: 24, depth: 78 },
+    { name: "tree", x: 5, size: 30, depth: 96 },
+  ],
+  metro: [
+    { name: "metro", x: 62, size: 72, depth: 100 },
+    { name: "streetLamp", x: 6, size: 24, depth: 60 },
+  ],
+  bus: [
+    { name: "tram", x: 64, size: 62, depth: 75 },
+    { name: "busStop", x: 13, size: 28, depth: 60 },
+  ],
+  walk: [
+    { name: "tree", x: 10, size: 40, depth: 90 },
+    { name: "parkBench", x: 76, size: 30, depth: 60 },
+    { name: "streetLamp", x: 96, size: 24, depth: 78 },
+  ],
+};
+
+/** The art that fits what the caption says, where the scene key alone is too broad. */
+function sceneFromCaption(key: string, base: SceneDef, hint: string): SceneDef | null {
+  const text = hint.toLowerCase();
+  if (key === "cafe_social" || key === "restaurant_eat") {
+    if (/staff.?room|break.?room/.test(text)) return SCENES.staff_room!;
+    if (/canteen|\bmess\b|cafeteria/.test(text)) return SCENES.canteen!;
+  }
+  if (key === "commute_transit") {
+    // Whichever way of travelling the caption mentions first.
+    let first: { at: number; vehicle: string } | null = null;
+    for (const [pattern, vehicle] of VEHICLES) {
+      const at = text.search(pattern);
+      if (at !== -1 && (!first || at < first.at)) first = { at, vehicle };
+    }
+    if (first) return { ...base, props: STREET[first.vehicle]! };
+  }
+  return null;
+}
+
+/** The scene to draw for a key, dressed for the character's work and country, and for what the caption says. */
+export function sceneFor(key: string | null | undefined, locale?: string | null, profession?: string | null, hint?: string | null): SceneDef {
   if (!key) return FALLBACK;
+  if (hint) {
+    const localBase = SCENES[packFor(locale).sceneDressing[key]?.variant ?? ""] ?? SCENES[key] ?? FALLBACK;
+    const fromCaption = sceneFromCaption(key, localBase, hint);
+    if (fromCaption) return fromCaption;
+  }
   const dressing = (profession && PROFESSION_SCENES[profession]?.[key]) || packFor(locale).sceneDressing[key];
   const scene = (dressing?.variant && SCENES[dressing.variant]) || SCENES[key] || FALLBACK;
   return dressing?.label ? { ...scene, label: dressing.label } : scene;

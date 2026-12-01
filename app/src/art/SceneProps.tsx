@@ -32,7 +32,12 @@ const C = {
 
 const shadow = (cx = 50, rx = 38) => <Ellipse cx={cx} cy={96} rx={rx} ry={4} fill={C.shadow} />;
 
-const DRAW: Record<string, () => ReactNode> = {
+/** What a prop may need to know about the moment it is drawn in. */
+interface DrawContext {
+  minuteOfDay: number;
+}
+
+const DRAW: Record<string, (ctx: DrawContext) => ReactNode> = {
   bed: () => (
     <>
       {shadow(50, 46)}
@@ -76,11 +81,15 @@ const DRAW: Record<string, () => ReactNode> = {
       <Rect x="50" y="33" width="20" height="7" rx="1.500" fill={C.teal} />
     </>
   ),
-  wallClock: () => (
+  wallClock: ({ minuteOfDay }) => (
     <>
       <Circle cx="50" cy="50" r="30" fill={C.ink} />
       <Circle cx="50" cy="50" r="25" fill={C.white} />
-      <Path d="M50 50V32M50 50l12 7" stroke={C.ink} strokeWidth={3.500} strokeLinecap="round" />
+      {[0, 90, 180, 270].map((a) => (
+        <Path key={a} d="M50 28v4" stroke={C.metal} strokeWidth={2} strokeLinecap="round" transform={`rotate(${a} 50 50)`} />
+      ))}
+      <Path d="M50 50V37" stroke={C.ink} strokeWidth={4} strokeLinecap="round" transform={`rotate(${((minuteOfDay / 60) % 12) * 30} 50 50)`} />
+      <Path d="M50 50V30" stroke={C.ink} strokeWidth={2.600} strokeLinecap="round" transform={`rotate(${(minuteOfDay % 60) * 6} 50 50)`} />
       <Circle cx="50" cy="50" r="3" fill={C.coral} />
     </>
   ),
@@ -230,18 +239,24 @@ const DRAW: Record<string, () => ReactNode> = {
   ),
   metro: () => (
     <>
-      {shadow(50, 48)}
-      <Path d="M2 34a12 12 0 0 1 12-12h84v62H2z" fill={C.white} />
-      <Rect x="2" y="62" width="96" height="8" fill={C.teal} />
-      <Rect x="2" y="70" width="96" height="14" fill={C.metal} />
-      <Path d="M8 34a6 6 0 0 1 6-6h14v24H8z" fill={C.glass} />
-      {[38, 62].map((x) => (
-        <Rect key={x} x={x} y="28" width="18" height="24" rx="2" fill={C.glass} />
+      <Rect x="0" y="92" width="100" height="3" fill={C.metalDark} />
+      {[6, 22, 38, 54, 70, 86].map((x) => (
+        <Rect key={x} x={x} y="94" width="8" height="3" fill={C.woodDark} opacity={0.7} />
       ))}
-      <Rect x="86" y="28" width="12" height="50" fill={C.metalDark} opacity={0.4} />
-      <Circle cx="22" cy="88" r="6" fill={C.ink} />
-      <Circle cx="70" cy="88" r="6" fill={C.ink} />
-      <Circle cx="12" cy="58" r="2.500" fill={C.marigold} />
+      <Rect x="10" y="80" width="28" height="9" rx="3" fill={C.ink} />
+      <Rect x="58" y="80" width="28" height="9" rx="3" fill={C.ink} />
+      {[16, 32, 64, 80].map((x) => (
+        <Circle key={x} cx={x} cy="88" r="5" fill={C.metalDark} stroke={C.ink} strokeWidth={2} />
+      ))}
+      <Path d="M2 32a12 12 0 0 1 12-12h84v62H2z" fill={C.white} />
+      <Rect x="2" y="60" width="96" height="8" fill={C.teal} />
+      <Rect x="2" y="68" width="96" height="14" fill={C.metal} />
+      <Path d="M8 32a6 6 0 0 1 6-6h14v24H8z" fill={C.glass} />
+      {[38, 62].map((x) => (
+        <Rect key={x} x={x} y="26" width="18" height="24" rx="2" fill={C.glass} />
+      ))}
+      <Rect x="86" y="26" width="12" height="52" fill={C.metalDark} opacity={0.35} />
+      <Circle cx="11" cy="56" r="2.500" fill={C.marigold} />
     </>
   ),
   auto: () => (
@@ -490,6 +505,72 @@ const DRAW: Record<string, () => ReactNode> = {
       <Path d="M66 14h14l-3 8H69z" fill={C.marigold} />
     </>
   ),
+  chair: () => (
+    <>
+      {shadow(50, 30)}
+      <Rect x="24" y="14" width="52" height="46" rx="10" fill={C.indigo} />
+      <Rect x="30" y="20" width="40" height="30" rx="6" fill={C.indigoDark} opacity={0.5} />
+      <Rect x="20" y="60" width="60" height="10" rx="5" fill={C.indigoDark} />
+      <Rect x="47" y="70" width="6" height="16" fill={C.metalDark} />
+      <Path d="M26 92h48M50 86v6" stroke={C.metalDark} strokeWidth={5} strokeLinecap="round" />
+      <Circle cx="26" cy="93" r="3" fill={C.ink} />
+      <Circle cx="74" cy="93" r="3" fill={C.ink} />
+    </>
+  ),
+  stool: () => (
+    <>
+      {shadow(50, 24)}
+      <Rect x="26" y="60" width="48" height="9" rx="4.500" fill={C.woodLight} />
+      <Path d="M32 69 26 95M68 69l6 26M50 69v26" stroke={C.woodDark} strokeWidth={5} strokeLinecap="round" />
+      <Path d="M30 84h40" stroke={C.woodDark} strokeWidth={3} />
+    </>
+  ),
+  armchair: () => (
+    <>
+      {shadow(50, 40)}
+      <Rect x="18" y="16" width="64" height="56" rx="14" fill={C.coral} />
+      <Rect x="8" y="48" width="18" height="40" rx="8" fill="#C9564C" />
+      <Rect x="74" y="48" width="18" height="40" rx="8" fill="#C9564C" />
+      <Rect x="20" y="60" width="60" height="26" rx="6" fill="#D85D52" />
+      <Rect x="16" y="86" width="6" height="9" fill={C.woodDark} />
+      <Rect x="78" y="86" width="6" height="9" fill={C.woodDark} />
+    </>
+  ),
+  car: () => (
+    <>
+      {shadow(50, 44)}
+      <Path d="M24 54c4-14 12-22 28-22h10c10 0 16 8 22 22z" fill={C.teal} />
+      <Path d="M32 52c3-9 9-14 20-14v14zM56 38h6c7 0 11 5 15 14H56z" fill={C.glass} />
+      <Rect x="6" y="52" width="88" height="26" rx="10" fill={C.teal} />
+      <Rect x="6" y="66" width="88" height="6" fill={C.tealDark} />
+      <Rect x="84" y="58" width="9" height="6" rx="2" fill={C.marigold} />
+      <Rect x="7" y="58" width="6" height="6" rx="2" fill={C.coral} />
+      <Circle cx="28" cy="80" r="10" fill={C.ink} />
+      <Circle cx="72" cy="80" r="10" fill={C.ink} />
+      <Circle cx="28" cy="80" r="4" fill={C.metal} />
+      <Circle cx="72" cy="80" r="4" fill={C.metal} />
+    </>
+  ),
+  noticeBoard: () => (
+    <>
+      <Rect x="6" y="18" width="88" height="62" rx="4" fill={C.wood} />
+      <Rect x="11" y="23" width="78" height="52" rx="2" fill="#C99B6B" />
+      <Rect x="16" y="28" width="24" height="18" fill={C.white} />
+      <Rect x="46" y="28" width="18" height="26" fill={C.cream} />
+      <Rect x="70" y="30" width="14" height="14" fill={C.sky} />
+      <Rect x="18" y="52" width="20" height="16" fill={C.marigold} opacity={0.85} />
+      <Rect x="68" y="50" width="16" height="20" fill={C.white} />
+      {[
+        [28, 29],
+        [55, 29],
+        [77, 31],
+        [28, 53],
+        [76, 51],
+      ].map(([x, y]) => (
+        <Circle key={`${x}-${y}`} cx={x} cy={y} r="1.800" fill={C.coral} />
+      ))}
+    </>
+  ),
   blackboard: () => (
     <>
       {shadow(50, 40)}
@@ -619,12 +700,12 @@ const DRAW: Record<string, () => ReactNode> = {
 export type PropName = keyof typeof DRAW;
 export const PROP_NAMES = Object.keys(DRAW);
 
-export function SceneProp({ name, size }: { name: string; size: number }) {
+export function SceneProp({ name, size, minuteOfDay = 600 }: { name: string; size: number; /** For props that show the time. */ minuteOfDay?: number }) {
   const draw = DRAW[name];
   if (!draw) return null;
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
-      {draw()}
+      {draw({ minuteOfDay })}
     </Svg>
   );
 }

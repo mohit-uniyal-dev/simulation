@@ -675,7 +675,7 @@ const teacher: Career = {
             people: { [MENTOR]: 4 },
           },
           bad: {
-            narrative: (n) => `The inspector asked 9B what they had learnt on the fourteenth. Forty-three children said, in one voice, that Miss had been absent. Raghav sir took the blame in the principal's office and has been very formal with ${n} ever since.`,
+            narrative: (n) => `The inspector asked 9B what they had learnt on the fourteenth. Forty-three children said, in one voice, that Teacher had been absent. Raghav sir took the blame in the principal's office and has been very formal with ${n} ever since.`,
             statDeltas: { mood: -14, social: -4 },
             people: { [MENTOR]: -10 },
           },

@@ -73,7 +73,7 @@ export function skyAt(minuteOfDay: number, bandCount = 14): SkyState {
     bands,
     darkness,
     stars: Math.max(0, Math.min(1, (darkness - 0.2) / 0.25)),
-    body: { kind: day ? "sun" : "moon", x: 10 + 80 * arc, y: 12 + (1 - Math.sin(Math.PI * arc)) * 40 },
+    body: { kind: day ? "sun" : "moon", x: 10 + 80 * arc, y: 26 + (1 - Math.sin(Math.PI * arc)) * 34 },
   };
 }
 

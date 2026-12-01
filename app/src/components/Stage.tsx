@@ -44,6 +44,10 @@ interface Props {
   /** Lines written for this moment of the story. */
   thoughts?: string[];
   caption: string;
+  /** The caption and the place together, so the art can follow the words ("staff room", "auto", "drive"). */
+  hint: string;
+  /** Age in years, for how the character looks. */
+  age: number;
   paused?: boolean;
   effect: StatusEffectKind | null;
   /** Money is tight: the character thinks about it. */
@@ -183,11 +187,16 @@ function DecisionBubble({ visitor, top, tailLeft }: { visitor: Visitor; top: num
  * The living world: a room or a street under the right sky, the character going about
  * their day, and whoever has turned up with a decision.
  */
-export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, paused, effect, lowCash, firstMorning, visitor, topInset }: Props) {
-  const scene = sceneFor(sceneKey, locale, profession);
+export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay, avatar, gender, needs, thoughts, caption, hint, age, paused, effect, lowCash, firstMorning, visitor, topInset }: Props) {
+  const scene = sceneFor(sceneKey, locale, profession, hint);
   // Work clothes and kit are only on while working or studying.
-  const gear = activityType === "work" || activityType === "study" ? professionInfo(profession).gear : null;
-  const pose = poseFor(activityType);
+  // Work clothes and kit are for the workplace: they come off for marking at home.
+  const atHome = (sceneKey ?? "").startsWith("home_");
+  const gear = (activityType === "work" || activityType === "study") && !atHome ? professionInfo(profession).gear : null;
+  // An evening in is spent sitting down.
+  const pose = activityType === "leisure" && sceneKey === "home_living_leisure" ? "sitting" : poseFor(activityType);
+  // Whoever is sitting gets something to sit on.
+  const seat = pose === "sitting" ? "armchair" : pose === "eating" ? "stool" : pose === "working" ? (scene.outdoors ? "stool" : "chair") : null;
   const animated = !paused;
   const moving = pose === "walking" || pose === "exercising";
   const sleeping = pose === "sleeping";
@@ -263,11 +272,23 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
       depth: p.depth ?? 50,
       node: (
         <View key={`p${i}`} pointerEvents="none" style={{ position: "absolute", left: (p.x / 100) * W - px / 2, bottom: standAt(p.depth ?? 50) }}>
-          <SceneProp name={p.name} size={px} />
+          <SceneProp name={p.name} size={px} minuteOfDay={minuteOfDay} />
         </View>
       ),
     };
   });
+
+  if (seat) {
+    const seatSize = avatarSize * (seat === "armchair" ? 0.86 : 0.7);
+    layers.push({
+      depth: AVATAR_DEPTH + 0.5,
+      node: (
+        <View key="seat" testID="seat" pointerEvents="none" style={{ position: "absolute", left: avatarLeft - seatSize / 2, bottom: avatarBottom - 2 }}>
+          <SceneProp name={seat} size={seatSize} />
+        </View>
+      ),
+    });
+  }
 
   const sleeperLeft = bed ? (bed.x / 100) * W - avatarSize * 0.34 : avatarLeft;
   const sleeperBottom = bed ? standAt(bed.depth ?? 50) + ((bed.size / 100) * W) * 0.2 : avatarBottom;
@@ -284,7 +305,7 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
       >
         {!sleeping && <View pointerEvents="none" style={[styles.shadow, { width: avatarSize * 0.44, left: avatarSize * 0.08 }]} />}
         <Pressable testID="avatar-tap" accessibilityRole="button" accessibilityLabel="Say hello" onPress={onTap} hitSlop={10}>
-          <Avatar avatar={avatar} gender={gender} pose={pose} size={sleeping ? avatarSize * 0.62 : avatarSize} animated={animated} effect={effect} gear={gear} />
+          <Avatar avatar={avatar} gender={gender} pose={pose} size={sleeping ? avatarSize * 0.62 : avatarSize} animated={animated} effect={effect} gear={gear} age={age} />
         </Pressable>
         {gear && !sleeping && <View testID={`work-gear-${gear}`} pointerEvents="none" />}
         {sleeping && <Particles kind="zzz" width={40} height={46} animated={animated} style={{ right: -34, top: -30 }} />}
@@ -310,8 +331,8 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
               </View>
             </>
           ) : (
-            <Animated.View style={{ marginBottom: guestSize * 0.5, transform: [{ rotate: ring.interpolate({ inputRange: [0, 1], outputRange: ["-7deg", "7deg"] }) }] }}>
-              <SceneProp name={visitor.kind} size={guestSize * 0.5} />
+            <Animated.View style={{ marginBottom: guestSize * 0.42, marginLeft: guestSize * 0.12, transform: [{ rotate: ring.interpolate({ inputRange: [0, 1], outputRange: ["-7deg", "7deg"] }) }] }}>
+              <SceneProp name={visitor.kind} size={guestSize * (visitor.kind === "letter" ? 0.24 : 0.26)} />
             </Animated.View>
           )}
           {visitor.name && visitor.kind === "npc" ? (
@@ -360,7 +381,7 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
         const px = (p.size / 100) * W;
         return (
           <View key={`w${i}`} pointerEvents="none" style={{ position: "absolute", left: (p.x / 100) * W - px / 2, top: Math.max(topInset - 20, (p.y / 100) * H) }}>
-            <SceneProp name={p.name} size={px} />
+            <SceneProp name={p.name} size={px} minuteOfDay={minuteOfDay} />
           </View>
         );
       })}
@@ -449,7 +470,7 @@ export function Stage({ sceneKey, locale, profession, activityType, minuteOfDay,
           <Text style={styles.place} numberOfLines={1}>
             {scene.label} · {dayPartLabel(minuteOfDay)}
           </Text>
-          <Text style={styles.caption} numberOfLines={1} testID="caption">
+          <Text style={styles.caption} numberOfLines={2} testID="caption">
             {caption}
           </Text>
         </View>
@@ -486,8 +507,8 @@ const styles = StyleSheet.create({
   decidePressed: { borderBottomWidth: 1, transform: [{ translateY: 2 }] },
   decideText: { fontSize: 16, fontFamily: fonts.display, color: colors.ink },
   decisionTail: { position: "absolute", bottom: -9, width: 16, height: 16, backgroundColor: "#FFFFFF", borderRightWidth: 2, borderBottomWidth: 2, borderColor: colors.marigold, transform: [{ rotate: "45deg" }] },
-  captionBar: { position: "absolute", left: space.md, right: 76, bottom: space.md, flexDirection: "row", alignItems: "center", gap: space.sm },
+  captionBar: { position: "absolute", left: space.md, right: 84, bottom: space.md, flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   captionIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassLine, alignItems: "center", justifyContent: "center" },
   place: { fontSize: 12, fontFamily: fonts.bodyMedium, color: "rgba(255,255,255,0.82)" },
-  caption: { fontSize: 15, fontFamily: fonts.bodyMedium, color: "#FFFFFF" },
+  caption: { fontSize: 15, lineHeight: 19, fontFamily: fonts.bodyMedium, color: "#FFFFFF" },
 });

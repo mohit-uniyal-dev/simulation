@@ -333,7 +333,8 @@ const styles = StyleSheet.create({
   moneyEmpty: { backgroundColor: "rgba(205,52,58,0.94)", borderColor: "#FFB3B5" },
   coin: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.marigold, borderWidth: 3, borderColor: "#FFD37A" },
   moneyText: { fontSize: 17, fontFamily: fonts.display, color: colors.onGlass, fontVariant: ["tabular-nums"] },
-  listScrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  // Dims the stage, speech bubbles included, so the list is plainly on top.
+  listScrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(21,18,43,0.55)", zIndex: 29 },
   list: { position: "absolute", top: 66, right: space.md, left: space.md, backgroundColor: colors.card, borderRadius: radius.md, padding: space.md, gap: 4, maxWidth: 420, alignSelf: "flex-end", elevation: 8, zIndex: 30 },
   listTitle: { fontSize: 16, fontFamily: fonts.display, color: colors.ink, marginBottom: 2 },
   listEmpty: { fontSize: 14, fontFamily: fonts.body, color: colors.muted, paddingVertical: space.sm },

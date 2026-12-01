@@ -59,7 +59,7 @@ export function Obituary({ character, onNewLife }: Props) {
     <View style={{ gap: space.md }} testID="obituary">
       <View style={styles.hero}>
         <View style={{ opacity: 0.75 }}>
-          <Avatar avatar={character.avatar} gender={character.gender} size={104} animated={false} />
+          <Avatar avatar={character.avatar} gender={character.gender} age={ageAtDeath} size={104} animated={false} />
         </View>
         <Text style={styles.inMemory}>In memory of</Text>
         <Text style={styles.name}>{character.name}</Text>

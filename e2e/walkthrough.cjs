@@ -131,6 +131,8 @@ async function walkthrough(page, step) {
 
   /** The tester popover sits over the corner of the stage, so it is closed for screenshots. */
   const dev = async (open) => {
+    // The catch-up card covers the stage and only its own button dismisses it.
+    if (open) await dismissCatchUp();
     if (((await count(T("dev-bar"))) > 0) !== open) {
       await page.click(T("dev-pill"));
       await sleep(150);
@@ -162,7 +164,7 @@ async function walkthrough(page, step) {
       T("clock"),
       before,
     );
-    await sleep(400);
+    await sleep(900); // the recap, when there is one, arrives a moment after the clock moves
   };
 
   const createCharacter = async (name, locale, interest, profession, gender) => {
@@ -270,9 +272,12 @@ async function walkthrough(page, step) {
 
   // 3. A crossroads arrives in the world, and the bell rings for it
   const first = await untilDecision(false);
+  step("the Dev popover closes itself after a time skip", (await count(T("dev-bar"))) === 0);
   await dev(false);
   step("the first crossroads arrives within the first two game hours", (await count(T("decide-button"))) === 1 && first.hours <= 2, `after ${first.hours} game hours`);
   await shot("04-visitor.png");
+  const captionFits = await page.$eval(T("caption"), (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
+  step("at work they sit on a chair, and the caption is not cut off", (await count(T("seat"))) === 1 && captionFits, await text(T("caption")));
   const guestLook = await page.$eval(T("visitor"), (el) => el.querySelector('[data-testid^="avatar-"]')?.getAttribute("data-testid") ?? "none");
   step("the visitor is drawn to match who they are", guestLook === "avatar-male", `${(await text(T("decision-card"))).slice(0, 15)}: ${guestLook}`);
   step("the bell shows an unread alert", (await count(T("bell-badge"))) === 1, await text(T("bell-badge")));
@@ -431,6 +436,7 @@ async function walkthrough(page, step) {
   await gone(T("demo-presets"));
   await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "60", { timeout: 30000 }, T("age"));
   step("the ready-made 60-year-old is a different person from the 22-year-old", (await page.$eval("body", (b) => b.textContent)).includes("Kavya") && (await count(`${T("avatar-tap")} ${T("avatar-female")}`)) === 1);
+  step("at 60 the character has silver hair and reading glasses", (await count(`${T("avatar-tap")} [aria-label="silver-haired"]`)) === 1);
   step("demo preset starts a ready-made life at 60", (await text(T("money"))).startsWith("₹"), `age ${await text(T("age"))}, ${await text(T("money"))}`);
   await jump(1);
   await jump(24);
@@ -538,8 +544,22 @@ async function walkthrough(page, step) {
   await wait(T("name-input"));
   step("Dev > New life goes straight back to the start screen", (await count(T("demo-preset-fresh"))) === 1 && (await count(T("scene-card"))) === 0);
 
+  // A teacher this time: staff-room tea is indoors, in a staff room, not at a street stall.
+  await page.click(T("quick-profession-teacher"));
   await page.click(T("demo-preset-fresh"));
   await wait(T("scene-card"));
+  const sceneNow = () => page.$eval(T("scene-card"), (el) => el.getAttribute("aria-label"));
+  await shot("22b-teacher-commute.png");
+  const commuteCaption = await text(T("caption"));
+  let staffRoom = false;
+  for (let i = 0; i < 9 && !staffRoom; i++) {
+    staffRoom = (await sceneNow()) === "Scene: Staff room";
+    if (!staffRoom) await jump(1);
+  }
+  await dismissCatchUp();
+  await dev(false);
+  step("staff-room tea happens in a staff room", staffRoom, `${await sceneNow()}: ${await text(T("caption"))} (commute was "${commuteCaption}")`);
+  await shot("22c-staff-room.png");
   await page.click(T("diary-handle"));
   await wait(T("diary-new-life"));
   await page.click(T("diary-new-life"));

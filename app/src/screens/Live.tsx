@@ -247,7 +247,9 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
 
   const paused = now.status === "paused";
   const activity = now.currentActivity;
-  const caption = activity ? `${activity.note || (ACTIVITY_LABEL[activity.type] ?? activity.type)} · ${activity.location}` : "Between things";
+  // The caption is what they are doing; the place is named by the scene label above it.
+  const caption = activity ? activity.note || `${ACTIVITY_LABEL[activity.type] ?? activity.type} · ${activity.location}` : "Between things";
+  const hint = activity ? `${activity.note} ${activity.location}` : "";
   const effect = now.effects.find((e) => e.untilSimMinutes > simMinutes) ?? null;
 
   // The crossroads closest to running out is the one standing on the stage.
@@ -301,6 +303,8 @@ export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }:
           needs={now.needs}
           thoughts={activity?.thoughts}
           caption={caption}
+          hint={hint}
+          age={age}
           paused={paused}
           effect={effect?.kind ?? null}
           lowCash={now.lowCash}

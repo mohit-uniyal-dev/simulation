@@ -128,6 +128,15 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - **Workplace art.** The generic work scene is replaced by the profession's own: classroom (blackboard, desks), hospital ward (bed, drip stand), research lab (bench with glassware), construction site (scaffold, mixer, cones, open sky). The student studies in the campus library; the designer keeps the studio.
 - **Work gear.** During `work` and `study` blocks only, the avatar wears a small cue: a backpack (student), a lanyard and ID card (teacher), a white coat and stethoscope (doctor), a lab coat with pens (scientist), a yellow hard hat (construction), headphones (designer). It comes off at home.
 
+### Scene and character polish
+- **Seats.** A character who is working, eating or resting is drawn on something: an office chair indoors, a stool at a stall or cafe, an armchair for an evening in. An evening in the living room is spent sitting.
+- **Scenes follow the caption.** Tea "in the staff room" is drawn in an indoor staff room (and "canteen" or "mess" in a canteen), whatever the scene key. A commute shows the vehicle the caption names first: auto, car, scooter, metro, bus, or a walk.
+- **Work gear stays at work.** Lanyards, coats, hard hats and headphones are worn only for work or study blocks that are not at home.
+- **Ageing.** From 40: grey at the temples, a line on the forehead and more sober clothes. From 60: silver hair, a second line and reading glasses (unless they already wear glasses).
+- **Small things.** The wall clock shows the game's time. The sun stays below the HUD at midday. A letter or phone that brings a crossroads is hand-sized. The metro stands on a track.
+- **Captions.** The caption is what they are doing, on up to two lines; the place is the scene label above it, so long captions are not cut off.
+- **Layers.** Opening the bell dims the stage behind it, speech bubbles included. The Dev popover closes itself after a time skip.
+
 ### Need nudges on the rings
 - Tapping a ring at 60 or above shows its name and value for two seconds, as before.
 - Tapping a ring **below 60** opens a nudge card just above the rings: the action, what it costs and gives ("−₹40, +18 Energy, +6 Hunger"), and a **Do it** button. A second tap on the ring puts it away.

@@ -18,6 +18,8 @@ interface Props {
   effect?: StatusEffectKind | null;
   /** What their work has them wearing or carrying right now. */
   gear?: WorkGear | null;
+  /** Age in years. From 40 the temples grey and the clothes sober up; from 60 the hair is silver and there are reading glasses. */
+  age?: number;
 }
 
 /** Time for one direction of the limb swing, per pose. */
@@ -33,9 +35,16 @@ const LIMB_MS: Record<Pose, number> = {
 
 const INK = "#2A2740";
 
-const mix = (hex: string, toward: string, t: number) => {
-  const p = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
-  const c = [1, 3, 5].map((i) => Math.round(p(hex, i) + (p(toward, i) - p(hex, i)) * t));
+/** Reads "#RRGGBB" or "rgb(r,g,b)", so a mixed colour can be mixed again. */
+const channels = (colour: string): number[] => {
+  if (colour.startsWith("#")) return [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+  return (colour.match(/\d+/g) ?? ["0", "0", "0"]).slice(0, 3).map(Number);
+};
+
+const mix = (colour: string, toward: string, t: number) => {
+  const a = channels(colour);
+  const b = channels(toward);
+  const c = a.map((v, i) => Math.round(v + (b[i]! - v) * t));
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 };
 const shade = (hex: string, t = 0.22) => mix(hex, "#1A1530", t);
@@ -73,15 +82,22 @@ function useBlink(active: boolean): boolean {
  * Each part is its own small drawing so it can move independently. It always breathes and
  * blinks; the pose adds its own motion, and a status effect changes how it looks and holds itself.
  */
-export function Avatar({ avatar, gender, pose = "standing", size = 160, animated = true, effect = null, gear = null }: Props) {
+export function Avatar({ avatar, gender, pose = "standing", size = 160, animated = true, effect = null, gear = null, age = 0 }: Props) {
   const breath = usePulse(effect === "bandaged" || effect === "exhausted" ? 2600 : 1900, animated);
   const limb = usePulse(LIMB_MS[pose], animated);
   const blinking = useBlink(animated && pose !== "sleeping");
 
   const u = size / 200;
   const skin = SKIN[avatar.skin] ?? SKIN.tan!;
-  const hair = HAIR_COLOR[avatar.hairColor] ?? HAIR_COLOR.black!;
-  const base = OUTFIT[avatar.outfit] ?? OUTFIT.casual!;
+  const midlife = age >= 40;
+  const elder = age >= 60;
+  const SILVER = "#C7CAD6";
+  const naturalHair = HAIR_COLOR[avatar.hairColor] ?? HAIR_COLOR.black!;
+  const hair = elder ? mix(naturalHair, SILVER, 0.88) : naturalHair;
+  const fresh = OUTFIT[avatar.outfit] ?? OUTFIT.casual!;
+  // Clothes get a little more sober with the years.
+  const sober = elder ? 0.24 : midlife ? 0.14 : 0;
+  const base = sober ? { top: mix(fresh.top, "#4A4860", sober), bottom: mix(fresh.bottom, "#2E2C3E", sober), trim: mix(fresh.trim, "#4A4860", sober) } : fresh;
   const grey = effect === "heartbroken" ? 0.5 : 0;
   const outfit = {
     top: grey ? mix(base.top, "#8E8CA3", grey) : base.top,
@@ -230,7 +246,7 @@ export function Avatar({ avatar, gender, pose = "standing", size = 160, animated
   };
 
   return (
-    <Animated.View testID={`avatar-${look}`} style={{ width: 120 * u, height: height * u, transform: rootTransform }}>
+    <Animated.View testID={`avatar-${look}`} accessibilityLabel={elder ? "silver-haired" : midlife ? "greying" : undefined} style={{ width: 120 * u, height: height * u, transform: rootTransform }}>
       {/* Legs */}
       {[
         { x: 60 - 25 * build, move: leftLeg },
@@ -389,6 +405,11 @@ export function Avatar({ avatar, gender, pose = "standing", size = 160, animated
           <Circle cx="24" cy="56" r="5" fill="#E86A6A" opacity={effect === "exhausted" || effect === "heartbroken" ? 0 : 0.28} />
           <Circle cx="60" cy="56" r="5" fill="#E86A6A" opacity={effect === "exhausted" || effect === "heartbroken" ? 0 : 0.28} />
           {hairFront()}
+          {midlife && !elder && avatar.hair !== "bald" && (
+            <Path d="M11 42c1-7 4-12 9-15-3 6-4 10-4 16zM73 42c-1-7-4-12-9-15 3 6 4 10 4 16z" fill={SILVER} opacity={0.9} testID="avatar-greying" />
+          )}
+          {midlife && <Path d="M31 31q11-3 22 0" stroke={shade(skin, 0.3)} strokeWidth={1.400} strokeLinecap="round" fill="none" opacity={elder ? 0.9 : 0.5} />}
+          {elder && <Path d="M33 26q9-2 18 0" stroke={shade(skin, 0.3)} strokeWidth={1.400} strokeLinecap="round" fill="none" opacity={0.8} />}
           {avatar.facialHair === "stubble" && <Path d="M15 52a27 27 0 0 0 54 0c-3 15-14 22-27 22S18 67 15 52z" fill={hair} opacity={0.24} />}
           {avatar.facialHair === "beard" && <Path d="M13 48c2 4 4 6 7 7 4 3 12 1 22 1s18 2 22-1c3-1 5-3 7-7-1 17-13 27-29 27S14 65 13 48z" fill={hair} />}
           {look === "male" && !sleeping && effect !== "bandaged" && <Path d="M25 37.500h11M48 37.500h11" stroke={mix(hair, skin, 0.2)} strokeWidth={2.800} strokeLinecap="round" />}
@@ -407,6 +428,13 @@ export function Avatar({ avatar, gender, pose = "standing", size = 160, animated
             </>
           )}
           {effect === "heartbroken" && <Path d="M29 52c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z" fill="#5DB7E8" />}
+          {elder && avatar.accessory !== "glasses" && !sleeping && (
+            <>
+              {/* Reading glasses, worn low. */}
+              <Path d="M22 49h18v3a9 7 0 0 1-18 0zM44 49h18v3a9 7 0 0 1-18 0z" stroke={INK} strokeWidth={1.800} fill="#FFFFFF" fillOpacity={0.18} strokeLinejoin="round" />
+              <Path d="M40 50h4M22 50l-8-3M62 50l8-3" stroke={INK} strokeWidth={1.800} strokeLinecap="round" />
+            </>
+          )}
           {avatar.accessory === "glasses" && (
             <>
               <Circle cx="31" cy="46" r="8.500" stroke={INK} strokeWidth={2.200} fill="#FFFFFF" fillOpacity={0.12} />

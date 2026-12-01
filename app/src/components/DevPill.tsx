@@ -42,6 +42,8 @@ export function DevPill({ characterId, onJumped, onDemoPreset, paused, pauseBusy
     try {
       await api.timeTravel(characterId, realMinutes);
       onJumped();
+      // Out of the way, so the tester sees where they have landed.
+      setOpen(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Time travel failed");
     } finally {

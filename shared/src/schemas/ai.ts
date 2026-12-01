@@ -45,6 +45,8 @@ export const GenerateLifeStoryInputSchema = z.object({
   traits: TraitsSchema,
   /** Set for a legacy descendant. */
   legacyHook: z.string().optional(),
+  /** 0 for the first draft; 1, 2... for re-rolls, which must differ from earlier drafts. */
+  variant: z.number().int().min(0).default(0),
 });
 
 export const GenerateLifeStoryOutputSchema = z.object({

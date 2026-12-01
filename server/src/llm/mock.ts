@@ -51,16 +51,34 @@ function mockLifeStory(input: {
   name: string;
   startAgeYears: number;
   traits: { ambition: number; sociability: number; interests: string[]; background: string };
+  variant?: number;
 }): GenerateLifeStoryOutput {
   const { name, startAgeYears, traits } = input;
-  const interest = traits.interests[0] ?? "reading";
+  const variant = input.variant ?? 0;
+  const interest = traits.interests[variant % traits.interests.length] ?? "reading";
   const ambitious = traits.ambition >= 4;
-  const occupation = ambitious ? "Junior product designer" : "Bookshop assistant";
-  const employer = ambitious ? "Northwind Studio" : "Paper Lantern Books";
+  const jobs = ambitious
+    ? [
+        ["Junior product designer", "Northwind Studio"],
+        ["Trainee architect", "Halden & Rowe"],
+        ["Assistant producer", "Tidewater Radio"],
+      ]
+    : [
+        ["Bookshop assistant", "Paper Lantern Books"],
+        ["Barista", "Blue Door Cafe"],
+        ["Museum guide", "The Maritime Museum"],
+      ];
+  const [occupation, employer] = jobs[variant % jobs.length] as [string, string];
+  const city = ["Harbour City", "Stonebridge", "Port Elara"][variant % 3]!;
+  const home = [
+    "A one-bedroom flat above a bakery",
+    "A shared house with a wild garden",
+    "A top-floor studio by the tram line",
+  ][variant % 3]!;
 
   return {
     backstory:
-      `${name} is ${startAgeYears} and has just settled into a small flat in Harbour City. ` +
+      `${name} is ${startAgeYears} and has just settled into ${home.toLowerCase()} in ${city}. ` +
       `${traits.background} Work as a ${occupation.toLowerCase()} at ${employer} pays the rent, ` +
       `but ${interest} is what ${name} thinks about on the commute home. ` +
       `An old friend, Priya, lives two streets away, and a careful manager, Mr. Okafor, ` +
@@ -69,13 +87,13 @@ function mockLifeStory(input: {
     facts: {
       occupation,
       employer,
-      home: "A one-bedroom flat above a bakery",
-      city: "Harbour City",
+      home,
+      city,
       routines: ["Morning coffee at the window", `Evening ${interest}`],
       goals: [ambitious ? "Earn a promotion within the year" : "Save enough for a long trip"],
       fears: ["Losing touch with old friends"],
     },
-    chapter: "A fresh start in Harbour City",
+    chapter: `A fresh start in ${city}`,
     npcs: [
       { name: "Priya Nair", role: "friend", affinity: 60, summary: "Childhood friend who lives nearby." },
       { name: "Daniel Okafor", role: "colleague", affinity: 10, summary: "Careful, demanding manager." },

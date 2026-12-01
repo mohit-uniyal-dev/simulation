@@ -245,6 +245,7 @@ Auth: bearer token on every request. Every `GET` under a character first advance
 |---|---|---|
 | `POST /auth/session` | sign in | `{ token, user }` |
 | `POST /characters` | create draft from `{ name, gender, startAgeYears, traits, avatar }` | `{ character, lifeStory }` |
+| `GET /characters/:id` | character and story, used when the app relaunches | `{ character, lifeStory }` |
 | `POST /characters/:id/reroll` | regenerate story (max 2) | `{ lifeStory, rerollsLeft }` |
 | `POST /characters/:id/confirm` | start the simulation | `{ character }` |
 | `GET /characters/:id/now` | live scene | `{ simMinutes, simDay, ageYears, status, currentActivity, needs, money, pendingDecisions[], recapAvailable }` |

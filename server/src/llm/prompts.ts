@@ -9,7 +9,7 @@ const BLOCK_RULES = `- Minutes are counted from midnight. The first block starts
 /** Task instructions per contract. The gateway appends the shared safety block. */
 export const CONTRACT_INSTRUCTIONS: Partial<Record<AiContractName, string>> = {
   GenerateLifeStory: `You write the starting life story for a character in a life-simulation game.
-The user message is JSON with the character's name, gender, startAgeYears and personality traits (scalar traits are 1-5). If it includes "legacyHook", the character is the descendant of a previous character and the story should connect to that hook.
+The user message is JSON with the character's name, gender, startAgeYears and personality traits (scalar traits are 1-5). If it includes "legacyHook", the character is the descendant of a previous character and the story should connect to that hook. If "variant" is above 0, the player rejected an earlier draft: write a clearly different life (different job, home and people) that still fits the traits.
 
 Write a grounded, specific, contemporary life. Let the traits shape the job, home, relationships and habits without naming the trait scores.
 

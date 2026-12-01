@@ -12,6 +12,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "latest",
     "@electric-sql/pglite": "latest",
+    "@fastify/cors": "^11.4.3",
     "@sim/shared": "*",
     "fastify": "^5.0.0",
     "pg": "^8.13.0",

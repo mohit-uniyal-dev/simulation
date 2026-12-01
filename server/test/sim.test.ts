@@ -267,6 +267,41 @@ describe("death and obituary", () => {
   });
 });
 
+describe("character lookup", () => {
+  it("returns the character and its story", async () => {
+    world = await makeWorld();
+    const id = await world.createActive();
+    const res = await world.get(`/characters/${id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.character.status).toBe("active");
+    expect(res.body.lifeStory.facts.city).toBeTruthy();
+  });
+});
+
+describe("re-roll", () => {
+  it("replaces the story of a draft up to the limit, then refuses", async () => {
+    world = await makeWorld();
+    const { characterBody } = await import("./helpers");
+    const created = (await world.post("/characters", characterBody)).body;
+    const id = created.character.id;
+
+    const first = await world.post(`/characters/${id}/reroll`);
+    expect(first.status).toBe(200);
+    expect(first.body.rerollsLeft).toBe(1);
+    expect(first.body.lifeStory.facts.occupation).not.toBe(created.lifeStory.facts.occupation);
+    const npcs = await world.db.query("SELECT 1 FROM npcs WHERE character_id = $1", [id]);
+    expect(npcs).toHaveLength(3);
+
+    expect((await world.post(`/characters/${id}/reroll`)).body.rerollsLeft).toBe(0);
+    const third = await world.post(`/characters/${id}/reroll`);
+    expect(third.status).toBe(409);
+    expect(third.body.error.code).toBe("reroll_limit");
+
+    expect((await world.post(`/characters/${id}/confirm`)).status).toBe(200);
+    expect((await world.post(`/characters/${id}/reroll`)).status).toBe(400);
+  });
+});
+
 describe("pause and resume", () => {
   it("freezes the clock while paused", async () => {
     world = await makeWorld();

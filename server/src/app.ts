@@ -1,3 +1,4 @@
+import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -8,9 +9,11 @@ import {
   CreateCharacterRequestSchema,
   DecisionsResponseSchema,
   IdSchema,
+  MAX_REROLLS,
   NowResponseSchema,
   ObituaryResponseSchema,
   RecapResponseSchema,
+  RerollResponseSchema,
   SessionResponseSchema,
   TimeTravelRequestSchema,
   TimelineQuerySchema,
@@ -42,6 +45,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const now = deps.now ?? (() => new Date());
   const service = new SimService(db, gateway, now);
   const app = Fastify({ logger: deps.logger ?? false });
+  // The Expo web build runs on another origin. Tighten this before any public deployment.
+  await app.register(cors, { origin: true });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof HttpError) {
@@ -114,6 +119,49 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
     const created = await db.tx((q) => repo.insertDraft(q, { userId: user.id, ...body }, story, now()));
     return reply.status(201).send(CharacterDraftResponseSchema.parse(created));
+  });
+
+  app.get<IdParams>("/characters/:id", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    const fresh = await service.sync(character.id);
+    const current = (await repo.getCharacter(db, fresh.id))!;
+    const lifeStory = await repo.getLifeStory(db, character.id);
+    return CharacterDraftResponseSchema.parse({ character: current, lifeStory });
+  });
+
+  app.post<IdParams>("/characters/:id/reroll", async (req) => {
+    const character = await ownedCharacter(req.params.id);
+    if (character.status !== "draft") {
+      throw new HttpError(400, "bad_request", "Only a draft character can be re-rolled");
+    }
+    if (character.rerollsUsed >= MAX_REROLLS) {
+      throw new HttpError(409, "reroll_limit", "No re-rolls left for this character");
+    }
+    let story;
+    try {
+      story = await gateway.call(
+        "GenerateLifeStory",
+        {
+          name: character.name,
+          gender: character.gender,
+          startAgeYears: character.startAgeYears,
+          traits: character.traits,
+          variant: character.rerollsUsed + 1,
+        },
+        { userId: character.userId, characterId: character.id },
+      );
+    } catch (err) {
+      if (err instanceof GenerationFailedError) {
+        req.log.error(err);
+        throw new HttpError(502, "generation_failed", "Could not generate a life story. Try again.");
+      }
+      throw err;
+    }
+    const updated = await db.tx((q) => repo.replaceDraftStory(q, character.id, story));
+    return RerollResponseSchema.parse({
+      lifeStory: updated.lifeStory,
+      rerollsLeft: MAX_REROLLS - updated.character.rerollsUsed,
+    });
   });
 
   app.post<IdParams>("/characters/:id/confirm", async (req) => {

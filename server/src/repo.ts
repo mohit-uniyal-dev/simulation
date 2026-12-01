@@ -133,6 +133,33 @@ export async function insertDraft(
   return { character: (await getCharacter(q, id))!, lifeStory: (await getLifeStory(q, id))! };
 }
 
+/** Replaces the generated story, people and starting state of a draft after a re-roll. */
+export async function replaceDraftStory(
+  q: Queryable,
+  characterId: string,
+  story: GenerateLifeStoryOutput,
+): Promise<{ character: Character; lifeStory: LifeStory }> {
+  await q.query(
+    `UPDATE life_stories SET backstory = $2, facts = $3::jsonb, chapter = $4, routine_template = $5::jsonb,
+       portrait_prompt = $6 WHERE character_id = $1`,
+    [characterId, story.backstory, json(story.facts), story.chapter, json(story.routineTemplate), story.portraitPrompt],
+  );
+  await q.query("DELETE FROM npcs WHERE character_id = $1", [characterId]);
+  for (const npc of story.npcs) {
+    await q.query(
+      "INSERT INTO npcs (id, character_id, name, role, affinity, summary) VALUES ($1, $2, $3, $4, $5, $6)",
+      [randomUUID(), characterId, npc.name, npc.role, npc.affinity, npc.summary],
+    );
+  }
+  await q.query("UPDATE sim_states SET needs = $2::jsonb, money = $3 WHERE character_id = $1", [
+    characterId,
+    json(story.initialState.needs),
+    story.initialState.money,
+  ]);
+  await q.query("UPDATE characters SET rerolls_used = rerolls_used + 1 WHERE id = $1", [characterId]);
+  return { character: (await getCharacter(q, characterId))!, lifeStory: (await getLifeStory(q, characterId))! };
+}
+
 export async function getCharacter(q: Queryable, id: string): Promise<Character | null> {
   const rows = await q.query("SELECT * FROM characters WHERE id = $1", [id]);
   return rows[0] ? toCharacter(rows[0]) : null;

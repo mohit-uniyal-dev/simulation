@@ -274,11 +274,23 @@ export function DiaryDrawer({ events, hasMore, loadingMore, onLoadMore, onClose,
                   <Text style={styles.traitHow}>Earned: {t.earnedBy.charAt(0).toLowerCase() + t.earnedBy.slice(1)}.</Text>
                 </View>
               ))}
-              {Array.from({ length: Math.max(0, mind.slots - mind.traits.length) }, (_, i) => (
-                <View key={`open-${i}`} style={styles.openSlot} testID="trait-open-slot">
-                  <Text style={styles.openSlotText}>An open place. Who they become depends on how they live.</Text>
+              {mind.traits.length < mind.slots && (
+                // One card for the places still open, however many there are.
+                <View style={styles.openSlot} testID="mind-open">
+                  <View style={styles.slotRow}>
+                    {Array.from({ length: mind.slots }, (_, i) => (
+                      <View key={i} testID={i < mind.traits.length ? "trait-filled-slot" : "trait-open-slot"} style={[styles.slotDot, i < mind.traits.length && styles.slotDotOn]} />
+                    ))}
+                    <Text style={styles.slotCount}>
+                      {mind.traits.length} of {mind.slots} traits
+                    </Text>
+                  </View>
+                  <Text style={styles.openSlotTitle}>{mind.traits.length === 0 ? "No traits yet" : mind.slots - mind.traits.length === 1 ? "One place still open" : "Two places still open"}</Text>
+                  <Text style={styles.openSlotText}>
+                    Traits are earned, not chosen. When the same kind of thing has happened three times (late nights, paying choices, putting people first, working while worn out), a trait is offered here.
+                  </Text>
                 </View>
-              ))}
+              )}
             </View>
           </ScrollView>
         ) : tab === "people" ? (
@@ -370,7 +382,12 @@ const styles = StyleSheet.create({
   traitEffect: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bodyMedium, color: colors.primaryDark },
   traitHow: { fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.muted },
   openSlot: { borderRadius: radius.md, padding: space.md, borderWidth: 1.5, borderColor: colors.line, borderStyle: "dashed" },
-  openSlotText: { fontSize: 13, fontFamily: fonts.body, color: colors.muted },
+  openSlotTitle: { fontSize: 16, fontFamily: fonts.display, color: colors.ink, marginTop: 6 },
+  openSlotText: { fontSize: 13, lineHeight: 19, fontFamily: fonts.body, color: colors.muted },
+  slotRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  slotDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card },
+  slotDotOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  slotCount: { fontSize: 12, fontFamily: fonts.bodyMedium, color: colors.muted, marginLeft: 4 },
   tabText: { fontSize: 14, fontFamily: fonts.bodyMedium, color: colors.muted },
   tabTextOn: { color: colors.ink, fontFamily: fonts.display },
   person: { flexDirection: "row", gap: space.md, alignItems: "flex-start", backgroundColor: colors.card, borderRadius: radius.md, padding: space.md },

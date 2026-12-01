@@ -144,7 +144,7 @@ One effect is shown at a time (the most recent). Each changes the sprite, its mo
 - The drawer's toggle becomes **Diary | People · N | Mind**. A marigold dot on Mind means a trait is on offer.
 - **An offer** is a highlighted card: "A pattern has shown", the trait name, how it was earned, the one thing it does, and two buttons: **Not them** and **That's them**.
 - **Held traits** are cards with the name, "Since day N", the effect, and how it was earned.
-- **Open places** are shown as dashed cards, so three slots are always visible.
+- **Open places** are one dashed card, never one per slot: three dots (filled for traits held), "N of 3 traits", a heading ("No traits yet", "Two places still open", "One place still open") and a sentence on how traits are earned. It is hidden once all three are held.
 - Traits add an idle thought of their own every fourth thought. Nothing else about them appears on the stage.
 
 ### Obituary

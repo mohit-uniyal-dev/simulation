@@ -337,7 +337,11 @@ async function walkthrough(page, step) {
   step("the stage is untouched by all of this", (await count(`${T("scene-card")} ${T("want-line")}`)) === 0 && (await count(`${T("scene-card")} ${T("person-row")}`)) === 0);
   await page.click(T("diary-tab-mind"));
   await wait(T("mind-panel"));
-  step("the Mind tab shows three open trait places at the start of a life", (await count(T("trait-open-slot"))) === 3 && (await count('[data-testid^="trait-offer-"]')) === 0, (await text(T("mind-panel"))).slice(0, 60));
+  step(
+    "the Mind tab starts as one card: no traits yet, three places open",
+    (await count(T("mind-open"))) === 1 && (await count(T("trait-open-slot"))) === 3 && (await count('[data-testid^="trait-offer-"]')) === 0 && (await text(T("mind-panel"))).includes("0 of 3 traits"),
+    (await text(T("mind-panel"))).slice(0, 60),
+  );
   await shot("09c-mind.png");
   await page.click(T("diary-tab-diary"));
   await wait(T("timeline"));

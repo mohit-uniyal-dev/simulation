@@ -41,6 +41,7 @@ export function toCharacter(r: Row): Character {
     name: r.name,
     gender: r.gender,
     startAgeYears: r.start_age_years,
+    locale: r.locale ?? "GLOBAL",
     traits: r.traits,
     avatar: r.avatar,
     portraitUrl: r.portrait_url,
@@ -74,6 +75,7 @@ function toSimState(r: Row): SimState {
     money: r.money,
     healthRisk: Number(r.health_risk),
     lowNeedsStreakDays: r.low_needs_streak_days,
+    effects: r.effects ?? [],
   };
 }
 
@@ -114,6 +116,7 @@ export interface NewCharacter {
   name: string;
   gender: string;
   startAgeYears: number;
+  locale: string;
   traits: Traits;
   avatar: Avatar;
 }
@@ -130,14 +133,14 @@ export async function insertDraft(
   opts: { activate?: boolean } = {},
 ): Promise<{ character: Character; lifeStory: LifeStory }> {
   const id = randomUUID();
-  const status = opts.activate ? "active" : "draft";
+  const status: Character["status"] = opts.activate ? "active" : "draft";
   const startedAt = opts.activate ? now.toISOString() : null;
   const npcs = story.npcs.map((n) => ({ id: randomUUID(), ...n }));
 
   await q.query(
     `WITH c AS (
-       INSERT INTO characters (id, user_id, name, gender, start_age_years, traits, avatar, status, sim_started_at, created_at)
-       VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::timestamptz, $10::timestamptz)
+       INSERT INTO characters (id, user_id, name, gender, start_age_years, traits, avatar, status, sim_started_at, created_at, locale)
+       VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::timestamptz, $10::timestamptz, $20)
      ), l AS (
        INSERT INTO life_stories (character_id, backstory, facts, chapter, routine_template, portrait_prompt)
        VALUES ($1::uuid, $11, $12::jsonb, $13, $14::jsonb, $15)
@@ -156,6 +159,7 @@ export async function insertDraft(
       status, startedAt, now.toISOString(),
       story.backstory, json(story.facts), story.chapter, json(story.routineTemplate), story.portraitPrompt,
       json(npcs), json(story.initialState.needs), story.initialState.money, Boolean(opts.activate),
+      input.locale,
     ],
   );
 
@@ -167,6 +171,7 @@ export async function insertDraft(
       name: input.name,
       gender: input.gender,
       startAgeYears: input.startAgeYears,
+      locale: input.locale,
       traits: input.traits,
       avatar: input.avatar,
       portraitUrl: null,

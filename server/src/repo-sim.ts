@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type {
   AiContractName,
+  DefaultOutcome,
+  NotificationEvent,
   CauseOfDeath,
   Character,
   Decision,
@@ -40,6 +42,8 @@ function toDecision(r: Row): Decision {
     prompt: r.prompt,
     options: r.options,
     defaultOptionId: r.default_option_id,
+    presenter: r.presenter ?? { kind: "self" },
+    line: r.line ?? null,
     createdAtSimMinutes: r.created_at_sim_minutes,
     expiresAtSimMinutes: r.expires_at_sim_minutes,
     status: r.status,
@@ -129,7 +133,12 @@ export async function insertDayPlan(
 
 // ---------- Decisions ----------
 
-export type NewDecision = Omit<Decision, "id" | "status" | "chosenOptionId" | "consequence">;
+export type NewDecision = Omit<Decision, "id" | "status" | "chosenOptionId" | "consequence"> & {
+  defaultOutcome?: DefaultOutcome | null;
+};
+
+/** A pending decision as the engine needs it: with what happens if nobody chooses. */
+export type DueDecision = Decision & { defaultOutcome: DefaultOutcome | null };
 
 export async function insertDecision(q: Queryable, d: NewDecision) {
   await q.query(
@@ -157,12 +166,12 @@ export async function getOpenDecisions(q: Queryable, characterId: string, simMin
 }
 
 /** Pending decisions that expire before `target`: the engine resolves these. */
-export async function getDueDecisions(q: Queryable, characterId: string, target: number): Promise<Decision[]> {
+export async function getDueDecisions(q: Queryable, characterId: string, target: number): Promise<DueDecision[]> {
   const rows = await q.query(
     "SELECT * FROM decisions WHERE character_id = $1 AND status = 'pending' AND expires_at_sim_minutes < $2",
     [characterId, target],
   );
-  return rows.map(toDecision);
+  return rows.map((r) => ({ ...toDecision(r), defaultOutcome: r.default_outcome ?? null }));
 }
 
 export async function resolveDecision(
@@ -388,6 +397,73 @@ export async function getRecentMemories(
     [characterId, level, limit],
   );
   return rows.map((r) => r.summary as string).reverse();
+}
+
+// ---------- Notifications and push tokens ----------
+
+/**
+ * Unread events that have come due. A "crossroads opened" event is only returned
+ * while its decision can still be answered.
+ */
+export async function getUnreadNotifications(
+  q: Queryable,
+  characterId: string,
+  simMinutes: number,
+  limit = 10,
+): Promise<NotificationEvent[]> {
+  const rows = await q.query(
+    `SELECT n.* FROM notification_events n
+     WHERE n.character_id = $1 AND n.read_at IS NULL AND n.due_sim_minutes <= $2
+       AND (n.kind <> 'crossroads_open' OR EXISTS (
+         SELECT 1 FROM decisions d
+         WHERE d.id = n.decision_id AND d.status = 'pending' AND d.expires_at_sim_minutes > $2))
+     ORDER BY n.due_sim_minutes DESC, n.created_at DESC LIMIT $3`,
+    [characterId, simMinutes, limit],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    characterId: r.character_id,
+    kind: r.kind,
+    title: r.title,
+    body: r.body,
+    decisionId: r.decision_id,
+    payload: r.payload ?? {},
+    dueSimMinutes: r.due_sim_minutes,
+  }));
+}
+
+export async function markNotificationsRead(q: Queryable, userId: string, ids: string[], now: Date): Promise<number> {
+  const rows = await q.query(
+    `UPDATE notification_events SET read_at = $3::timestamptz
+     WHERE user_id = $1::uuid AND read_at IS NULL
+       AND id IN (SELECT (jsonb_array_elements_text($2::jsonb))::uuid)
+     RETURNING id`,
+    [userId, json(ids), now.toISOString()],
+  );
+  return rows.length;
+}
+
+/** Registers or refreshes a device's push token. */
+export async function registerDevice(q: Queryable, userId: string, token: string, platform: string, now: Date) {
+  await q.query(
+    `INSERT INTO devices (token, user_id, platform, updated_at) VALUES ($1, $2::uuid, $3, $4::timestamptz)
+     ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, updated_at = EXCLUDED.updated_at`,
+    [token, userId, platform, now.toISOString()],
+  );
+}
+
+/** The newest diary line at or before `simMinutes`. */
+export async function getLatestEntry(
+  q: Queryable,
+  characterId: string,
+  simMinutes: number,
+): Promise<{ title: string; simMinutes: number } | null> {
+  const rows = await q.query(
+    `SELECT title, sim_minutes FROM events WHERE character_id = $1 AND sim_minutes <= $2
+     ORDER BY sim_minutes DESC, importance DESC LIMIT 1`,
+    [characterId, simMinutes],
+  );
+  return rows[0] ? { title: rows[0].title, simMinutes: rows[0].sim_minutes } : null;
 }
 
 // ---------- LLM usage ----------

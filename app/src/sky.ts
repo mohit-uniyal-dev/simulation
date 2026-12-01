@@ -42,7 +42,7 @@ export interface SkyState {
   /** 0-1 visibility of stars. */
   stars: number;
   /** Sun or moon, positioned as a percentage of the sky area. */
-  body: { emoji: string; x: number; y: number };
+  body: { kind: "sun" | "moon"; x: number; y: number };
 }
 
 const SUNRISE = 6;
@@ -73,7 +73,7 @@ export function skyAt(minuteOfDay: number, bandCount = 14): SkyState {
     bands,
     darkness,
     stars: Math.max(0, Math.min(1, (darkness - 0.2) / 0.25)),
-    body: { emoji: day ? "☀️" : "🌙", x: 8 + 84 * arc, y: 10 + (1 - Math.sin(Math.PI * arc)) * 58 },
+    body: { kind: day ? "sun" : "moon", x: 10 + 80 * arc, y: 12 + (1 - Math.sin(Math.PI * arc)) * 40 },
   };
 }
 

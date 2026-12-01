@@ -1,7 +1,10 @@
 // End-to-end demo walkthrough in headless Chrome.
 //
-//   onboarding -> ordinary decision -> dev time skip -> recap
-//   -> high-risk decision -> obituary -> new character -> demo preset (jump to age 60)
+//   onboarding (India) -> living stage -> bell -> crossroads -> ripple -> diary
+//   -> a decision left to expire -> catch-up card -> week away -> recap
+//   -> high-risk decision -> obituary -> new life (Global) -> demo preset (India, age 60)
+//
+// The browser is a 390x844 phone.
 //
 // Run with `npm run test:e2e`. The script starts its own API (mock LLM, a throwaway
 // embedded database, high-risk choices forced fatal) and its own Expo web server on
@@ -18,7 +21,9 @@ const os = require("node:os");
 const path = require("node:path");
 const puppeteer = require("puppeteer-core");
 
-const ROOT = path.join(__dirname, "..");
+// The real path, so the drive letter has its canonical case on Windows: Metro cannot resolve
+// workspace packages when the project root is spelled "d:\\" and the file system says "D:\\".
+const ROOT = fs.realpathSync.native(path.join(__dirname, ".."));
 const API_PORT = Number(process.env.E2E_API_PORT || 3100);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT || 8090);
 const API_URL = `http://localhost:${API_PORT}`;
@@ -63,6 +68,29 @@ async function waitFor(url, label, timeoutMs) {
   throw new Error(`${label} did not start within ${timeoutMs / 1000}s (${url})`);
 }
 
+/**
+ * Asks Metro for the app bundle until it builds. The first build after files change can
+ * fail while Metro is still indexing the workspace, and a retry then succeeds.
+ */
+async function warmBundle() {
+  let last = "";
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      const html = await (await fetch(APP_URL)).text();
+      const src = html.match(/<script[^>]+src="([^"]+.bundle[^"]*)"/)?.[1];
+      if (!src) throw new Error("no bundle script in the page");
+      const res = await fetch(new URL(src.replace(/&amp;/g, "&"), APP_URL));
+      await res.arrayBuffer();
+      if (res.ok) return;
+      last = "bundle returned HTTP " + res.status;
+    } catch (err) {
+      last = err.message;
+    }
+    await sleep(3000);
+  }
+  throw new Error("The web bundle did not build: " + last);
+}
+
 function start(label, args, cwd, env, logFile) {
   const log = fs.openSync(logFile, "w");
   const child = spawn(process.execPath, args, {
@@ -91,11 +119,6 @@ async function walkthrough(page, step) {
   const count = (sel) => page.$$eval(sel, (els) => els.length);
   const wait = (sel, timeout = 30000) => page.waitForSelector(sel, { timeout });
   const gone = (sel) => page.waitForSelector(sel, { hidden: true, timeout: 15000 });
-  const shot = async (name, fullPage = false) => {
-    if (!SHOTS) return;
-    await sleep(600); // let fade-in animations settle
-    await page.screenshot({ path: path.join(SHOT_DIR, name), fullPage });
-  };
   const clickText = (label) =>
     page.evaluate((label) => {
       const el = [...document.querySelectorAll("div[dir=auto], div[role=button], span")].find(
@@ -105,8 +128,31 @@ async function walkthrough(page, step) {
       el.click();
     }, label);
 
-  /** Clicks a dev time-skip button and waits for the clock to move. */
+  /** The tester popover sits over the corner of the stage, so it is closed for screenshots. */
+  const dev = async (open) => {
+    if (((await count(T("dev-bar"))) > 0) !== open) {
+      await page.click(T("dev-pill"));
+      await sleep(150);
+    }
+  };
+  const shot = async (name) => {
+    if (!SHOTS) return;
+    // A card over the stage covers the pill, so it is left alone then.
+    if ((await count(T("dev-pill"))) && !(await count(T("catch-up")))) await dev(false);
+    await sleep(700); // let slide-in animations settle
+    await page.screenshot({ path: path.join(SHOT_DIR, name) });
+  };
+  const dismissCatchUp = async () => {
+    if (!(await count(T("catch-up")))) return false;
+    await page.click(T("catch-up-dismiss"));
+    await gone(T("catch-up"));
+    return true;
+  };
+
+  /** Skips game time from the tester popover and waits for the clock to move. */
   const jump = async (realMinutes) => {
+    await dismissCatchUp();
+    await dev(true);
     const before = await text(T("clock"));
     await page.click(T(`dev-jump-${realMinutes}`));
     await page.waitForFunction(
@@ -115,37 +161,57 @@ async function walkthrough(page, step) {
       T("clock"),
       before,
     );
-    await sleep(300);
+    await sleep(400);
   };
 
-  const createCharacter = async (name) => {
+  const createCharacter = async (name, locale, interest) => {
     await wait(T("name-input"), 120000);
+    if (locale) await page.click(T(`locale-${locale}`));
     await page.type(T("name-input"), name);
     await clickText("Family");
-    await clickText("Climbing");
+    await clickText(interest);
     await page.click('[aria-label="Risk 5 of 5"]');
     await page.click(T("create-button"));
     await wait(T("backstory"));
+  };
+  const startLife = async () => {
     await page.click(T("confirm-button"));
     await wait(T("scene-card"));
   };
 
-  /** Skips an hour at a time until a crossroads card is on screen. */
+  /** Skips an hour at a time until a crossroads is standing on the stage. */
   const untilDecision = async (wantHighRisk) => {
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 150; i++) {
+      await dismissCatchUp();
       const cards = await page.$$eval(T("decision-card"), (els) => els.map((e) => e.textContent));
-      const index = cards.findIndex((c) => (wantHighRisk ? c.includes("high-risk") : true));
-      if (index !== -1) return { index, hours: i };
+      if (cards.some((c) => (wantHighRisk ? c.includes("high-risk") : true))) return { hours: i };
       await jump(1);
     }
-    throw new Error("no matching crossroads appeared within 30 game hours");
+    throw new Error("no matching crossroads appeared within 150 game hours");
   };
 
   await page.goto(APP_URL, { waitUntil: "networkidle2", timeout: 180000 });
 
-  // 1. Onboarding
-  await createCharacter("Maya");
+  // 1. Onboarding: India is the default country
+  await wait(T("name-input"), 120000);
+  const indiaDefault = await page.$eval(T("locale-IN"), (el) => el.getAttribute("aria-selected"));
+  const indiaHtml = await page.$eval(T("locale-IN"), (el) => el.outerHTML.slice(0, 160));
+  step("onboarding defaults to India", indiaDefault === "true" && (await count(T("quick-locale-IN"))) === 1, indiaHtml);
+  await shot("01-onboarding.png");
+  await createCharacter("Ananya", null, "Cricket");
+  await shot("02-story-preview.png");
+  await startLife();
   step("onboarding to live view", true, await text(T("clock")));
+  const money = await text(T("money"));
+  step("money is shown in rupees", money.startsWith("₹"), money);
+
+  // 2. The stage fills most of the phone screen, with no page scroll
+  const layout = await page.evaluate((sel) => {
+    const r = document.querySelector(sel).getBoundingClientRect();
+    return { share: r.height / window.innerHeight, scrolls: document.documentElement.scrollHeight > window.innerHeight + 1 };
+  }, T("scene-card"));
+  step("the world stage takes 75% or more of the screen", layout.share >= 0.75 && !layout.scrolls, `${Math.round(layout.share * 100)}%`);
+  step("five need rings and the diary handle sit under it", (await count('[data-testid^="need-ring-"]')) === 5 && (await count(T("diary-handle"))) === 1);
 
   // Living scene: thought bubble and tap reaction
   await wait(T("thought-bubble"), 15000);
@@ -161,115 +227,142 @@ async function walkthrough(page, step) {
     thought,
   );
   step("tapping the avatar triggers a reaction line", true, `"${thought}" -> "${await text(T("thought-bubble"))}"`);
+  await shot("03-live.png");
+  await page.click(T("need-ring-energy"));
+  step("tapping a ring names the need", /Energy \d+/.test(await text(T("need-ring-energy"))), await text(T("need-ring-energy")));
 
-  // 2. An ordinary decision: consequences are shown and applied
+  // 3. A crossroads arrives in the world, and the bell rings for it
   const first = await untilDecision(false);
-  const moneyBefore = await text(T("money"));
-  await (await page.$$(T("decide-button")))[first.index].click();
+  await dev(false);
+  step("a crossroads appears on the stage", (await count(T("decide-button"))) === 1, `after ${first.hours} game hours`);
+  await shot("04-visitor.png");
+  step("the bell shows an unread alert", (await count(T("bell-badge"))) === 1, await text(T("bell-badge")));
+  await page.click(T("bell"));
+  await wait(T("bell-item-crossroads_open"));
+  await shot("05-bell.png");
+  await page.click(T("bell-item-crossroads_open"));
   await wait(T("crossroads"));
   step(
-    "crossroads sheet opens with options and a countdown",
+    "the alert opens the choices, with a countdown",
     (await count('[data-testid^="option-"]')) >= 2,
     await text(T("countdown")),
   );
   const t1 = await text(T("countdown"));
   await sleep(2200);
   step("countdown ticks down", t1 !== (await text(T("countdown"))));
-  await shot("1-crossroads.png");
+  await shot("06-choices.png");
   await page.click(T("option-a"));
   await wait(T("consequence"));
   const consequence = await text(T("consequence"));
-  step(
-    "choice shows narrative and stat changes",
-    /[+−]\d+ (Mood|Energy|Money|Health|Social|Hunger)/.test(consequence),
-    consequence.slice(0, 110),
-  );
-  await shot("2-consequence.png");
+  step("choice shows the outcome and what it changed", (await count(`${T("consequence")} ${T("ripple-chip")}`)) >= 1, consequence.slice(0, 110));
+  await shot("07-outcome.png");
   await page.click(T("consequence-continue"));
   await gone(T("crossroads"));
-  await wait(T("delta-badge"), 5000);
-  const badges = await page.$$eval(T("delta-badge"), (els) => els.map((e) => e.textContent).join(" "));
-  step("floating stat badges appear after the choice", /[+−]\d/.test(badges), badges);
-  await page.waitForFunction(
-    (sel, before) => document.querySelector(sel)?.textContent !== before,
-    { timeout: 15000 },
-    T("money"),
-    moneyBefore,
-  );
-  step("stats update after the choice", true, `${moneyBefore} -> ${await text(T("money"))}`);
-  const journalTop = await page.$eval(T("timeline"), (el) => el.textContent.slice(0, 160));
-  step("choice is written to the journal", journalTop.includes("Chose:"), journalTop.slice(0, 60));
+  await wait(T("ripple-pill"), 5000);
+  step("a ripple summary floats over the stage", /[+−]/.test(await text(T("ripple-pill"))), await text(T("ripple-pill")));
+  await shot("08-ripple.png");
 
-  // 3. Dev time skip, then the recap
-  await page.click(T("dev-jump-168"));
-  await wait(T("recap"));
+  // 4. The diary drawer
+  await page.click(T("diary-handle"));
+  await wait(T("timeline"));
+  const journalTop = await page.$eval(T("timeline"), (el) => el.textContent.slice(0, 200));
+  step("choice is written to the diary", journalTop.includes("Chose:"), journalTop.slice(0, 60));
+  await shot("09-diary.png");
+  await page.click(T("diary-close"));
+  await gone(T("diary-drawer"));
+
+  // 5. A decision left to expire: the catch-up card says what they chose alone
+  await untilDecision(false);
+  await jump(24);
+  await wait(T("catch-up"));
+  const alone = (await count(T("catch-up-chose"))) >= 1 ? await text(T("catch-up-chose")) : "";
+  step("catch-up card says what they chose alone", alone.includes("chose alone"), alone);
+  step("catch-up card shows the impact", (await count(`${T("catch-up")} ${T("ripple-chip")}`)) >= 1);
+  await shot("10-catch-up.png");
+  await dismissCatchUp();
+  step("catch-up card dismisses back to the world", (await count(T("catch-up"))) === 0 && (await count(T("scene-card"))) === 1);
+  if (await count(T("status-chip"))) console.log(`      status effect on the HUD: ${await text(T("status-chip"))}`);
+
+  // 6. A week away, then the recap
+  const dayBefore = Number((await text(T("clock"))).match(/Day (\d+)/)[1]);
+  await jump(168);
+  await wait(T("catch-up"));
   const highlights = await count(T("recap-highlight"));
   step(
     "recap appears after a week away",
     highlights >= 3 && highlights <= 5,
     `${highlights} highlights: ${await text(T("recap-headline"))}`,
   );
-  await shot("3-recap.png");
-  await page.click(T("recap-continue"));
-  await gone(T("recap"));
-  step("recap dismisses back to the live view", (await text(T("clock"))).includes("Day 8"), await text(T("clock")));
+  await shot("11-recap.png");
+  await dismissCatchUp();
+  const dayAfter = Number((await text(T("clock"))).match(/Day (\d+)/)[1]);
+  step("a week has passed on the clock", dayAfter === dayBefore + 7, await text(T("clock")));
 
-  // 4. A high-risk decision
+  // 7. A high-risk decision
   const risky = await untilDecision(true);
+  await dev(false);
   step("a crossroads flagged as high risk appears", true, `after ${risky.hours} more game hours`);
-  await (await page.$$(T("decide-button")))[risky.index].click();
+  await page.click(T("decide-button"));
   await wait(T("crossroads"));
   step("high-risk option is clearly tagged", (await text(T("risk-high"))).includes("High risk"), await text(T("risk-high")));
-  await shot("4-high-risk.png");
+  await shot("12-high-risk.png");
   const riskyOption = await page.evaluateHandle(() =>
     [...document.querySelectorAll('[data-testid^="option-"]')].find((el) => el.textContent.includes("High risk")),
   );
   await riskyOption.click();
   await wait(T("consequence"));
   step("fatal consequence is shown", (await count(T("fatal-note"))) === 1, await text(T("fatal-note")));
-  await shot("5-fatal.png");
+  await shot("13-fatal.png");
   await page.click(T("consequence-continue"));
 
-  // 5. Obituary
+  // 8. Obituary
   await wait(T("obituary"));
   const cause = await text(T("cause-of-death"));
   step("obituary screen shows the cause of death", cause === "A risk that went wrong", cause);
   const obituary = await text(T("obituary-text"));
   step(
     "obituary text and highlights render",
-    obituary.includes("Maya") && (await count(T("obituary-highlight"))) >= 1,
+    obituary.includes("Ananya") && (await count(T("obituary-highlight"))) >= 1,
     `${await text(T("obituary-age"))}, ${await count(T("obituary-highlight"))} highlights`,
   );
   step(
     "simulation controls are gone after death",
-    (await count(T("pause-button"))) === 0 && (await count(T("dev-bar"))) === 0,
+    (await count(T("pause-button"))) === 0 && (await count(T("dev-pill"))) === 0,
   );
-  await shot("6-obituary.png", true);
+  await shot("14-obituary.png");
 
-  // 6. A new life
+  // 9. A new life, this time in the Global setting
   await page.click(T("new-life-button"));
-  await createCharacter("Noor");
+  await createCharacter("Noor", "GLOBAL", "Climbing");
+  await startLife();
   const clock = await text(T("clock"));
-  step("a new character starts a fresh life", clock.includes("Age 22") && clock.includes("Day 1"), clock);
-  await shot("7-new-life.png");
+  step("a new character starts a fresh life", (await text(T("age"))) === "22" && clock.startsWith("Day 1 ·"), clock);
+  step("the Global setting uses dollars", (await text(T("money"))).startsWith("$"), await text(T("money")));
+  await shot("15-global-life.png");
   await page.reload({ waitUntil: "networkidle2" });
   await wait(T("scene-card"));
   step("reload resumes the new life", (await page.$eval("body", (b) => b.textContent)).includes("Noor"));
 
-  // 7. Demo preset: jump straight to a later stage of a ready-made life
+  // 10. Demo preset: jump straight to a later stage of a ready-made life in India
+  await dev(true);
   await page.click(T("demo-open"));
   await wait(T("demo-presets"));
-  await shot("8-presets.png");
+  await sleep(500);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOT_DIR, "16-presets.png") });
   await page.click(T("demo-preset-late"));
   await gone(T("demo-presets"));
-  await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes("Age 60"), { timeout: 30000 }, T("clock"));
-  step("demo preset starts a ready-made life at 60", true, await text(T("clock")));
+  await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === "60", { timeout: 30000 }, T("age"));
+  step("demo preset starts a ready-made life at 60", (await text(T("money"))).startsWith("₹"), `age ${await text(T("age"))}, ${await text(T("money"))}`);
   await jump(1);
   await jump(24);
+  await dismissCatchUp();
+  await dev(false);
+  await shot("17-late-life.png");
+  await page.click(T("diary-handle"));
   await wait(T("timeline"));
   const lateJournal = await page.$eval(T("timeline"), (el) => el.textContent);
-  step("the late-life story plays", /Slow breakfast|harbour walk|clinic|Priya|Sam/i.test(lateJournal), lateJournal.slice(0, 70));
-  await shot("9-late-life.png", true);
+  step("the India late-life story plays", /Kiran|Tanvi|Raghav|lake|chai|coffee|breakfast/i.test(lateJournal), lateJournal.slice(0, 70));
+  await shot("18-late-diary.png");
 }
 
 (async () => {
@@ -304,10 +397,11 @@ async function walkthrough(page, step) {
     );
     await waitFor(`${API_URL}/health`, "API", 60000);
     await waitFor(APP_URL, "Expo web", 180000);
+    await warmBundle();
 
     browser = await puppeteer.launch({ executablePath: findChrome(), headless: true });
     const page = await browser.newPage();
-    await page.setViewport({ width: 420, height: 900 });
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
     page.on("console", (msg) => {
       if (msg.type() === "error") problems.push(`console.error: ${msg.text()}`);
       if (msg.type() === "warn" || msg.type() === "warning") warnings.push(msg.text());
@@ -327,7 +421,7 @@ async function walkthrough(page, step) {
     } catch (err) {
       step("walkthrough completed", false, err.message);
       fs.mkdirSync(SHOT_DIR, { recursive: true });
-      await page.screenshot({ path: path.join(SHOT_DIR, "failure.png"), fullPage: true }).catch(() => {});
+      await page.screenshot({ path: path.join(SHOT_DIR, "failure.png") }).catch(() => {});
     }
   } catch (err) {
     failed = true;

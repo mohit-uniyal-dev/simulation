@@ -15,6 +15,11 @@ import {
   MAX_REROLLS,
   NowResponseSchema,
   ObituaryResponseSchema,
+  PushTokenRequestSchema,
+  ReadNotificationsRequestSchema,
+  ReadNotificationsResponseSchema,
+  localeContext,
+  packFor,
   RecapResponseSchema,
   RerollResponseSchema,
   SessionResponseSchema,
@@ -31,6 +36,7 @@ import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { GenerationFailedError, type LlmGateway } from "./llm/gateway";
 import * as repo from "./repo";
+import * as sim from "./repo-sim";
 import { SimService } from "./sim/service";
 
 export { HttpError };
@@ -49,17 +55,18 @@ export interface AppDeps {
   corsOrigins?: string[];
 }
 
-/** Ready-made characters for the demo. Each starts at a different stage of the same life. */
-const DEMO_PRESETS: Record<DemoPreset, { startAgeYears: number; traits: Traits; avatar: Avatar }> = (() => {
+/** Ready-made characters for the demo. Each starts at a different stage of the same life, in the chosen country. */
+function demoPreset(preset: DemoPreset, locale: string): { name: string; startAgeYears: number; traits: Traits; avatar: Avatar } {
+  const pack = packFor(locale);
   const traits: Traits = {
     temperament: 3,
     ambition: 4,
     sociability: 3,
     riskTolerance: 4,
     healthHabits: 3,
-    values: ["Loyalty", "Creativity"],
-    interests: ["Sketching", "Sea swimming"],
-    background: "Grew up in a small fishing town up the coast and left with one suitcase.",
+    values: pack.onboarding.values.slice(3, 5),
+    interests: [pack.onboarding.interests[6]!, pack.onboarding.interests[8]!],
+    background: pack.onboarding.backgrounds[0]!,
   };
   const avatar = (hairColor: string, outfit: string, accessory: string | null): Avatar => ({
     body: "average",
@@ -69,13 +76,15 @@ const DEMO_PRESETS: Record<DemoPreset, { startAgeYears: number; traits: Traits; 
     outfit,
     accessory,
   });
-  return {
-    fresh: { startAgeYears: 22, traits, avatar: avatar("auburn", "casual", null) },
-    midlife: { startAgeYears: 40, traits, avatar: avatar("auburn", "smart", "glasses") },
-    late: { startAgeYears: 60, traits, avatar: avatar("grey", "cozy", "glasses") },
-    twilight: { startAgeYears: 70, traits, avatar: avatar("grey", "cozy", "scarf") },
-  };
-})();
+  const young = pack.code === "IN" ? "black" : "auburn";
+  const stage = {
+    fresh: { startAgeYears: 22, avatar: avatar(young, "casual", null) },
+    midlife: { startAgeYears: 40, avatar: avatar(young, "smart", "glasses") },
+    late: { startAgeYears: 60, avatar: avatar("grey", "cozy", "glasses") },
+    twilight: { startAgeYears: 70, avatar: avatar("grey", "cozy", "scarf") },
+  }[preset];
+  return { name: pack.onboarding.nameSuggestions[0]!, traits, ...stage };
+}
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -185,7 +194,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     try {
       story = await gateway.call(
         "GenerateLifeStory",
-        { name: body.name, gender: body.gender, startAgeYears: body.startAgeYears, traits: body.traits },
+        {
+          name: body.name,
+          gender: body.gender,
+          startAgeYears: body.startAgeYears,
+          traits: body.traits,
+          locale: localeContext(body.locale),
+        },
         { userId: user.id },
       );
     } catch (err) {
@@ -223,6 +238,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
           startAgeYears: character.startAgeYears,
           traits: character.traits,
           variant: character.rerollsUsed + 1,
+          locale: localeContext(character.locale),
         },
         { userId: character.userId, characterId: character.id },
       );
@@ -291,6 +307,22 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return ChooseDecisionResponseSchema.parse(await service.choose(req.params.id, body.optionId, await currentUserId()));
   });
 
+  // ---------- Notifications ----------
+
+  app.post("/notifications/read", async (req) => {
+    const body = ReadNotificationsRequestSchema.parse(req.body);
+    const ids = body.ids.filter((id) => IdSchema.safeParse(id).success);
+    const read = ids.length ? await sim.markNotificationsRead(db, await currentUserId(), ids, now()) : 0;
+    return ReadNotificationsResponseSchema.parse({ read });
+  });
+
+  // Full-version hook: the token is stored so a push sender can reach this device. The demo sends nothing.
+  app.post("/devices/push-token", async (req) => {
+    const body = PushTokenRequestSchema.parse(req.body);
+    await sim.registerDevice(db, await currentUserId(), body.token, body.platform, now());
+    return { ok: true };
+  });
+
   app.post<IdParams>("/characters/:id/pause", async (req) => {
     const character = await ownedCharacter(req.params.id);
     return CharacterResponseSchema.parse({ character: await service.pause(character.id) });
@@ -305,15 +337,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     // Replaces this device's current life with a ready-made one at the chosen stage.
     app.post("/dev/demo-preset", async (req, reply) => {
       const body = DemoPresetRequestSchema.parse(req.body);
-      const preset = DEMO_PRESETS[body.preset];
+      const preset = demoPreset(body.preset, body.locale);
       const user = await currentUser();
-      const name = body.name ?? "Maya";
+      const name = body.name ?? preset.name;
 
       let story;
       try {
         story = await gateway.call(
           "GenerateLifeStory",
-          { name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits },
+          { name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits, locale: localeContext(body.locale) },
           { userId: user.id },
         );
       } catch (err) {
@@ -324,7 +356,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
         throw err;
       }
 
-      const input = { userId: user.id, name, gender: "Female", startAgeYears: preset.startAgeYears, traits: preset.traits, avatar: preset.avatar };
+      const input = { userId: user.id, name, gender: "Female", startAgeYears: preset.startAgeYears, locale: body.locale, traits: preset.traits, avatar: preset.avatar };
       const previous = user.activeCharacterId;
       // One statement when there is nothing to replace; otherwise delete and insert together.
       const created = previous

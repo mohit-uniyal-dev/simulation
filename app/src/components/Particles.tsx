@@ -1,8 +1,10 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Animated, Text, View, type ViewStyle } from "react-native";
 import { scatter, useCycle } from "../anim";
+import { Icon } from "../art/Icons";
+import { fonts } from "../theme";
 
-export type ParticleKind = "dust" | "steam" | "leaves" | "notes" | "bubbles" | "zzz";
+export type ParticleKind = "dust" | "steam" | "leaves" | "notes" | "bubbles" | "zzz" | "sparkles" | "rain";
 
 interface Spec {
   count: number;
@@ -11,7 +13,7 @@ interface Spec {
   travelY: number;
   /** Sideways drift in pixels over one pass. */
   driftX: number;
-  render: (index: number) => React.ReactNode;
+  render: (index: number) => ReactNode;
 }
 
 const dot = (size: number, color: string, extra: ViewStyle = {}) => (
@@ -19,12 +21,34 @@ const dot = (size: number, color: string, extra: ViewStyle = {}) => (
 );
 
 const SPECS: Record<ParticleKind, Spec> = {
-  dust: { count: 8, durationMs: 9000, travelY: -46, driftX: 14, render: (i) => dot(2 + scatter(i, 9) * 2, "#FFFFFFB0") },
-  steam: { count: 4, durationMs: 2600, travelY: -34, driftX: 6, render: (i) => dot(7 + scatter(i, 9) * 5, "#FFFFFF99") },
-  leaves: { count: 5, durationMs: 7000, travelY: 120, driftX: 60, render: () => <Text style={{ fontSize: 13 }}>🍃</Text> },
-  notes: { count: 4, durationMs: 4200, travelY: -60, driftX: 16, render: (i) => <Text style={{ fontSize: 15, color: "#FFE9A8" }}>{i % 2 ? "♪" : "♫"}</Text> },
-  bubbles: { count: 6, durationMs: 4600, travelY: -70, driftX: 8, render: (i) => dot(6 + scatter(i, 9) * 6, "#FFFFFF40", { borderWidth: 1, borderColor: "#FFFFFFCC" }) },
-  zzz: { count: 3, durationMs: 3000, travelY: -42, driftX: 26, render: () => <Text style={{ fontSize: 15, fontWeight: "800", color: "#FFFFFF" }}>z</Text> },
+  dust: { count: 10, durationMs: 9000, travelY: -60, driftX: 16, render: (i) => dot(2 + scatter(i, 9) * 2.5, "#FFFFFFB0") },
+  steam: { count: 4, durationMs: 2600, travelY: -44, driftX: 8, render: (i) => dot(8 + scatter(i, 9) * 7, "#FFFFFF99") },
+  leaves: {
+    count: 6,
+    durationMs: 7000,
+    travelY: 260,
+    driftX: 80,
+    render: (i) => (
+      <View style={{ width: 12, height: 7, borderRadius: 6, backgroundColor: i % 2 ? "#6FBF73" : "#E0A030", transform: [{ rotate: `${scatter(i, 3) * 90}deg` }] }} />
+    ),
+  },
+  notes: {
+    count: 4,
+    durationMs: 4200,
+    travelY: -80,
+    driftX: 18,
+    render: (i) => <Text style={{ fontSize: 18, color: "#FFE9A8", fontFamily: fonts.display }}>{i % 2 ? "♪" : "♫"}</Text>,
+  },
+  bubbles: { count: 7, durationMs: 4600, travelY: -110, driftX: 10, render: (i) => dot(7 + scatter(i, 9) * 8, "#FFFFFF40", { borderWidth: 1, borderColor: "#FFFFFFCC" }) },
+  zzz: {
+    count: 3,
+    durationMs: 3000,
+    travelY: -50,
+    driftX: 30,
+    render: () => <Text style={{ fontSize: 18, color: "#FFFFFF", fontFamily: fonts.display }}>z</Text>,
+  },
+  sparkles: { count: 5, durationMs: 2200, travelY: -46, driftX: 6, render: (i) => <Icon name="spark" size={10 + scatter(i, 9) * 8} color="#FFD25F" /> },
+  rain: { count: 5, durationMs: 1100, travelY: 34, driftX: -4, render: () => <View style={{ width: 2.5, height: 9, borderRadius: 2, backgroundColor: "#8FC3EA" }} /> },
 };
 
 function Particle({ kind, index, width, height, animated }: { kind: ParticleKind; index: number; width: number; height: number; animated: boolean }) {
@@ -37,7 +61,7 @@ function Particle({ kind, index, width, height, animated }: { kind: ParticleKind
       style={{
         position: "absolute",
         left: scatter(index, 12) * width,
-        top: falling ? -14 : height - 6 - scatter(index, 13) * height * (kind === "dust" ? 0.8 : 0.15),
+        top: falling ? 0 : height - 6 - scatter(index, 13) * height * (kind === "dust" ? 0.85 : 0.15),
         opacity: progress.interpolate({ inputRange: [0, 0.15, 0.75, 1], outputRange: [0, 1, 0.9, 0] }),
         transform: [
           { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [0, spec.travelY] }) },
@@ -60,7 +84,7 @@ interface Props {
   style?: ViewStyle;
 }
 
-/** A small looping particle effect: dust motes, steam, falling leaves, music notes, bubbles or sleepy z's. */
+/** A small looping particle effect: dust, steam, leaves, music notes, bubbles, sleepy z's, sparkles or rain. */
 export const Particles = memo(function Particles({ kind, width, height, animated = true, style }: Props) {
   return (
     <View pointerEvents="none" style={[{ position: "absolute", width, height }, style]}>

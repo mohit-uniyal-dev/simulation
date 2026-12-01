@@ -292,7 +292,7 @@ describe("re-roll", () => {
     expect(first.body.rerollsLeft).toBe(1);
     expect(first.body.lifeStory.facts.occupation).not.toBe(created.lifeStory.facts.occupation);
     const npcs = await world.db.query("SELECT 1 FROM npcs WHERE character_id = $1", [id]);
-    expect(npcs).toHaveLength(4);
+    expect(npcs).toHaveLength(5);
 
     expect((await world.post(`/characters/${id}/reroll`)).body.rerollsLeft).toBe(0);
     const third = await world.post(`/characters/${id}/reroll`);

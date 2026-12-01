@@ -1,6 +1,8 @@
 import type {
   Character,
   CurrentActivity,
+  NotificationEvent,
+  StatusEffect,
   Decision,
   DecisionConsequence,
   LifeFacts,
@@ -58,26 +60,46 @@ export interface AdvanceWrites {
   events: EventRow[];
   resolvedDecisions: { id: string; optionId: string; consequence: DecisionConsequence }[];
   appliedEventIds: string[];
+  /** Affinity changes from decisions the character made alone. */
+  npcDeltas: { id: string; delta: number }[];
+  /** Notification events to queue. */
+  notifications: NewNotification[];
 }
 
+export type NewNotification = Omit<NotificationEvent, "characterId"> & { userId: string };
+
+const notificationRecords = (items: NewNotification[], now: Date) =>
+  items.map((n) => ({
+    id: n.id,
+    user_id: n.userId,
+    kind: n.kind,
+    title: n.title,
+    body: n.body,
+    decision_id: n.decisionId,
+    payload: n.payload,
+    due_sim_minutes: n.dueSimMinutes,
+    created_at: now.toISOString(),
+  }));
+
 /** Stores everything one advance of the simulation produced. */
-export async function persistAdvance(q: Queryable, characterId: string, w: AdvanceWrites) {
+export async function persistAdvance(q: Queryable, characterId: string, w: AdvanceWrites, now: Date) {
   const s = w.state;
   await q.query(
     `WITH st AS (
        UPDATE sim_states SET last_advanced_sim_minutes = $2, current_activity = $3::jsonb, needs = $4::jsonb,
-         money = $5, health_risk = $6, low_needs_streak_days = $7 WHERE character_id = $1::uuid
+         money = $5, health_risk = $6, low_needs_streak_days = $7, effects = $13::jsonb WHERE character_id = $1::uuid
      ), pl AS (
        INSERT INTO day_plans (character_id, sim_day, source, blocks, created_at)
        SELECT $1::uuid, x.sim_day, x.source, x.blocks, x.created_at
        FROM jsonb_to_recordset($8::jsonb) AS x(sim_day int, source text, blocks jsonb, created_at timestamptz)
      ), nd AS (
        INSERT INTO decisions (id, character_id, sim_day, prompt, options, default_option_id,
-         created_at_sim_minutes, expires_at_sim_minutes, status)
+         created_at_sim_minutes, expires_at_sim_minutes, status, presenter, line, default_outcome)
        SELECT x.id, $1::uuid, x.sim_day, x.prompt, x.options, x.default_option_id,
-         x.created_at_sim_minutes, x.expires_at_sim_minutes, 'pending'
+         x.created_at_sim_minutes, x.expires_at_sim_minutes, 'pending', x.presenter, x.line, x.default_outcome
        FROM jsonb_to_recordset($9::jsonb) AS x(id uuid, sim_day int, prompt text, options jsonb,
-         default_option_id text, created_at_sim_minutes int, expires_at_sim_minutes int)
+         default_option_id text, created_at_sim_minutes int, expires_at_sim_minutes int,
+         presenter jsonb, line text, default_outcome jsonb)
      ), ev AS (
        ${insertEventsSql(10)}
      ), rd AS (
@@ -87,6 +109,15 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
      ), ap AS (
        UPDATE events e SET applied = true
        WHERE e.id IN (SELECT (jsonb_array_elements_text($12::jsonb))::uuid)
+     ), np AS (
+       UPDATE npcs p SET affinity = GREATEST(-100, LEAST(100, p.affinity + x.delta))
+       FROM jsonb_to_recordset($14::jsonb) AS x(id uuid, delta int)
+       WHERE p.id = x.id AND p.character_id = $1::uuid
+     ), nt AS (
+       INSERT INTO notification_events (id, user_id, character_id, kind, title, body, decision_id, payload, due_sim_minutes, created_at)
+       SELECT x.id, x.user_id, $1::uuid, x.kind, x.title, x.body, x.decision_id, x.payload, x.due_sim_minutes, x.created_at
+       FROM jsonb_to_recordset($15::jsonb) AS x(id uuid, user_id uuid, kind text, title text, body text,
+         decision_id uuid, payload jsonb, due_sim_minutes int, created_at timestamptz)
      )
      SELECT 1 AS ok`,
     [
@@ -111,11 +142,17 @@ export async function persistAdvance(q: Queryable, characterId: string, w: Advan
           default_option_id: d.defaultOptionId,
           created_at_sim_minutes: d.createdAtSimMinutes,
           expires_at_sim_minutes: d.expiresAtSimMinutes,
+          presenter: d.presenter,
+          line: d.line,
+          default_outcome: d.defaultOutcome ?? null,
         })),
       ),
       json(eventRecords(w.events)),
       json(w.resolvedDecisions.map((d) => ({ id: d.id, option_id: d.optionId, consequence: d.consequence }))),
       json(w.appliedEventIds),
+      json(s.effects),
+      json(w.npcDeltas),
+      json(notificationRecords(w.notifications, now)),
     ],
   );
 }
@@ -128,6 +165,7 @@ export interface ChoiceWrites {
   money: number;
   healthRisk: number;
   currentActivity: CurrentActivity | null;
+  effects: StatusEffect[];
   facts: LifeFacts;
   npcDeltas: { id: string; delta: number }[];
   events: EventRow[];
@@ -139,7 +177,8 @@ export async function persistChoice(q: Queryable, characterId: string, w: Choice
     `WITH d AS (
        UPDATE decisions SET status = 'chosen', chosen_option_id = $2, consequence = $3::jsonb WHERE id = $4::uuid
      ), st AS (
-       UPDATE sim_states SET needs = $5::jsonb, money = $6, health_risk = $7, current_activity = $8::jsonb
+       UPDATE sim_states SET needs = $5::jsonb, money = $6, health_risk = $7, current_activity = $8::jsonb,
+         effects = $12::jsonb
        WHERE character_id = $1::uuid
      ), f AS (
        UPDATE life_stories SET facts = $9::jsonb WHERE character_id = $1::uuid
@@ -163,6 +202,7 @@ export async function persistChoice(q: Queryable, characterId: string, w: Choice
       json(w.facts),
       json(w.npcDeltas),
       json(eventRecords(w.events)),
+      json(w.effects),
     ],
   );
 }

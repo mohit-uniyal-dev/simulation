@@ -4,7 +4,7 @@ import { MAX_REROLLS, type Character, type CharacterDraftResponse, type LifeStor
 import { api } from "../api";
 import { Avatar } from "../components/Avatar";
 import { Button, Card, ErrorText, SectionTitle } from "../components/ui";
-import { colors, radius, space } from "../theme";
+import { colors, fonts, radius, space } from "../theme";
 
 interface Props {
   draft: CharacterDraftResponse;
@@ -93,10 +93,10 @@ function Fact({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   page: { padding: space.lg, gap: space.md, paddingBottom: 48, maxWidth: 560, width: "100%", alignSelf: "center" },
   hero: { alignItems: "center", paddingVertical: space.xl, backgroundColor: colors.primarySoft, borderRadius: radius.lg },
-  name: { fontSize: 26, fontWeight: "800", color: colors.ink, marginTop: space.md },
-  sub: { fontSize: 14, color: colors.muted, marginTop: 2, textAlign: "center", paddingHorizontal: space.lg },
-  backstory: { fontSize: 15, lineHeight: 23, color: colors.ink },
+  name: { fontSize: 26, fontFamily: fonts.display, color: colors.ink, marginTop: space.md },
+  sub: { fontSize: 14, fontFamily: fonts.body, color: colors.muted, marginTop: 2, textAlign: "center", paddingHorizontal: space.lg },
+  backstory: { fontSize: 15, fontFamily: fonts.body, lineHeight: 23, color: colors.ink },
   fact: { flexDirection: "row", gap: space.md, paddingVertical: 6 },
-  factLabel: { width: 60, fontSize: 13, fontWeight: "600", color: colors.muted },
-  factValue: { flex: 1, fontSize: 14, color: colors.ink, lineHeight: 20 },
+  factLabel: { width: 60, fontSize: 13, fontFamily: fonts.bodyMedium, color: colors.muted },
+  factValue: { flex: 1, fontSize: 14, fontFamily: fonts.body, color: colors.ink, lineHeight: 20 },
 });

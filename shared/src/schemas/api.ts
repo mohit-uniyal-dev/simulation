@@ -2,6 +2,10 @@ import { z } from "zod";
 import { DEFAULT_START_AGE_YEARS, ERROR_CODES } from "../constants";
 import {
   AvatarSchema,
+  NotificationEventSchema,
+  NpcRoleSchema,
+  RippleSchema,
+  StatusEffectSchema,
   CauseOfDeathSchema,
   CharacterSchema,
   CharacterStatusSchema,
@@ -31,6 +35,7 @@ export const CreateCharacterRequestSchema = z.object({
   name: z.string().min(1).max(60),
   gender: z.string().min(1).max(30),
   startAgeYears: z.number().int().min(18).max(70).default(DEFAULT_START_AGE_YEARS),
+  locale: z.string().min(2).max(12).default("IN"),
   traits: TraitsSchema,
   avatar: AvatarSchema,
 });
@@ -59,6 +64,15 @@ export const NowResponseSchema = z.object({
   money: z.number().int(),
   pendingDecisions: z.array(DecisionSchema),
   recapAvailable: z.boolean(),
+  locale: z.string(),
+  /** Active status effects, including a derived "exhausted" when energy is very low. */
+  effects: z.array(StatusEffectSchema),
+  /** The people in this life, for visitors on the stage. */
+  people: z.array(z.object({ id: z.string(), name: z.string(), role: NpcRoleSchema, affinity: z.number() })),
+  /** The newest diary line, for the diary handle. */
+  latestEntry: z.object({ title: z.string(), simMinutes: z.number().int() }).nullable(),
+  /** Unread notification events, newest first. */
+  notifications: z.array(NotificationEventSchema),
 });
 
 // GET /characters/:id/timeline
@@ -86,6 +100,17 @@ export const ChooseDecisionResponseSchema = z.object({
   decision: DecisionSchema,
   consequence: DecisionConsequenceSchema,
   state: SimStateSchema,
+  ripple: RippleSchema,
+});
+
+// POST /notifications/read
+export const ReadNotificationsRequestSchema = z.object({ ids: z.array(z.string()).min(1).max(100) });
+export const ReadNotificationsResponseSchema = z.object({ read: z.number().int() });
+
+// POST /devices/push-token
+export const PushTokenRequestSchema = z.object({
+  token: z.string().min(8).max(512),
+  platform: z.enum(["ios", "android", "web"]),
 });
 
 // POST /characters/:id/nudges
@@ -114,6 +139,7 @@ export const DEMO_PRESETS = ["fresh", "midlife", "late", "twilight"] as const;
 export const DemoPresetRequestSchema = z.object({
   preset: z.enum(DEMO_PRESETS),
   name: z.string().min(1).max(60).optional(),
+  locale: z.string().min(2).max(12).default("IN"),
 });
 
 // GET /health

@@ -4,9 +4,15 @@ import {
   SCENE_KEYS,
   SIM_MINUTES_PER_DAY,
   ageYearsAt,
+  localeContext,
+  packFor,
   simDayOf,
   simMinutesAt,
   type AiOutput,
+  type Presenter,
+  type Ripple,
+  type StatDeltas,
+  type StatusEffect,
   type Character,
   type Decision,
   type DecisionConsequence,
@@ -22,13 +28,14 @@ import {
 import type { Db } from "../db";
 import { DECISION_POOL, fallbackConsequence, templateNarrative } from "../engine/content";
 import { activityAt, advance, blockAt, type EngineEvent, type EngineState, type ScheduledEffect } from "../engine/engine";
+import { activeEffects, effectFor } from "../engine/effects";
 import { pick, seededRng } from "../engine/rng";
 import { HttpError } from "../errors";
 import { GenerationFailedError, type LlmGateway } from "../llm/gateway";
 import * as repo from "../repo";
 import type { Bundle } from "../repo";
 import * as batch from "../repo-batch";
-import type { AdvanceWrites, EventRow } from "../repo-batch";
+import type { AdvanceWrites, EventRow, NewNotification } from "../repo-batch";
 import * as sim from "../repo-sim";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -113,11 +120,15 @@ export class SimService {
     const targetDayStart = targetDay * SIM_MINUTES_PER_DAY;
 
     // Everything the engine needs, in one parallel round trip.
-    const [plans, pendingEvents, dueDecisions] = await Promise.all([
+    const [plans, pendingEvents, dueDecisions, npcs] = await Promise.all([
       sim.getDayPlans(this.db, characterId, fromDay, targetDay),
       sim.getUnappliedEvents(this.db, characterId, target),
       sim.getDueDecisions(this.db, characterId, target),
+      sim.getNpcs(this.db, characterId),
     ]);
+    const npcRoles = Object.fromEntries(npcs.map((n) => [n.id, n.role]));
+    const npcNames = new Map(npcs.map((n) => [n.id, n.name]));
+    const moneyScale = packFor(character.locale).moneyScale;
     const scheduled: ScheduledEffect[] = [
       ...pendingEvents.map((e) => ({
         kind: "event" as const,
@@ -131,6 +142,7 @@ export class SimService {
         atSimMinutes: d.expiresAtSimMinutes,
         prompt: d.prompt,
         defaultOption: d.options.find((o) => o.id === d.defaultOptionId) ?? d.options[0]!,
+        defaultOutcome: d.defaultOutcome,
       })),
     ];
 
@@ -142,7 +154,10 @@ export class SimService {
       events: [],
       resolvedDecisions: [],
       appliedEventIds: [],
+      npcDeltas: [],
+      notifications: [],
     };
+    const missed: NewNotification[] = [];
     let skipped = 0;
     let death: ReturnType<typeof advance>["death"] = null;
 
@@ -157,10 +172,49 @@ export class SimService {
         routine: story.routineTemplate,
         plans,
         scheduled: effects,
+        moneyScale,
+        npcRoles,
       });
       writes.state = result.state;
       writes.events.push(...stored(result.events));
       writes.resolvedDecisions.push(...result.resolvedDecisions);
+      // What the player missed: choices made alone, and notable things nobody was watching.
+      for (const r of result.resolvedDecisions) {
+        const decision = dueDecisions.find((d) => d.id === r.id);
+        const chosen = decision?.options.find((o) => o.id === r.optionId);
+        for (const a of r.consequence.npcAffinityDeltas) {
+          if (npcNames.has(a.npcId)) writes.npcDeltas.push({ id: a.npcId, delta: a.delta });
+        }
+        missed.push({
+          id: randomUUID(),
+          userId: character.userId,
+          kind: "acted_alone",
+          title: `${character.name} decided alone`,
+          body: chosen ? `"${chosen.label}". ${firstSentence(r.consequence.narrative)}` : firstSentence(r.consequence.narrative),
+          decisionId: r.id,
+          payload: {
+            prompt: decision?.prompt,
+            presenterName: decision?.presenter.npcId ? (npcNames.get(decision.presenter.npcId) ?? null) : null,
+            chosenLabel: chosen?.label,
+            narrative: r.consequence.narrative,
+            ripple: rippleOf(r.consequence.statDeltas, r.consequence.npcAffinityDeltas, npcNames, r.effect),
+          },
+          dueSimMinutes: r.atSimMinutes,
+        });
+      }
+      for (const e of result.events) {
+        if (e.kind !== "notable" || e.importance < 3) continue;
+        missed.push({
+          id: randomUUID(),
+          userId: character.userId,
+          kind: "major_event",
+          title: e.title,
+          body: `It happened while you were away.`,
+          decisionId: null,
+          payload: { ripple: rippleOf(e.statDeltas, [], npcNames, null) },
+          dueSimMinutes: e.simMinutes,
+        });
+      }
       writes.appliedEventIds.push(...result.appliedEventIds);
       skipped += result.skippedDays;
       death = result.death;
@@ -180,14 +234,29 @@ export class SimService {
         writes.newDecisions = made.decisions;
         // Nothing created here takes effect before `target`, so the engine does not need to see it yet.
         writes.events.push(...made.events);
+        for (const d of made.decisions) {
+          writes.notifications.push({
+            id: randomUUID(),
+            userId: character.userId,
+            kind: "crossroads_open",
+            title: `A crossroads for ${character.name}`,
+            body: d.line ?? d.prompt,
+            decisionId: d.id,
+            payload: { prompt: d.prompt, presenterName: d.presenter.npcId ? (npcNames.get(d.presenter.npcId) ?? null) : null },
+            dueSimMinutes: d.createdAtSimMinutes,
+          });
+        }
       }
       step(target, scheduled.filter((s) => s.atSimMinutes >= targetDayStart));
     }
 
+    // Keep the most recent missed moments; a long absence should not flood the queue.
+    writes.notifications.push(...missed.sort((a, b) => b.dueSimMinutes - a.dueSimMinutes).slice(0, 6));
+
     const finalDeath = death as ReturnType<typeof advance>["death"];
     if (finalDeath) {
       await this.db.tx(async (q) => {
-        await batch.persistAdvance(q, characterId, writes);
+        await batch.persistAdvance(q, characterId, writes, this.now());
         await sim.markDeceased(q, character, finalDeath.atSimMinutes, finalDeath.cause);
       });
       return this.load(characterId);
@@ -195,7 +264,7 @@ export class SimService {
 
     const after = { needs: writes.state.needs, money: writes.state.money };
     await Promise.all([
-      batch.persistAdvance(this.db, characterId, writes),
+      batch.persistAdvance(this.db, characterId, writes, this.now()),
       skipped > 1
         ? batch.upsertPendingRecap(this.db, randomUUID(), characterId, fromDay, targetDay - 1, before, after, this.now())
         : null,
@@ -217,6 +286,7 @@ export class SimService {
       this.gateway.call(
         "GenerateDayPlan",
         {
+          locale: localeContext(character.locale),
           name: character.name,
           facts: story.facts,
           traits: character.traits,
@@ -243,6 +313,7 @@ export class SimService {
         {
           atMin: nowMinutes - dayStart,
           ...pick(DECISION_POOL, seededRng(id, simDay, "decision")()),
+          presenter: { kind: "phone" },
         },
       ],
     };
@@ -259,6 +330,19 @@ export class SimService {
       // Anything scheduled for earlier today is moved to now, so the player still sees it.
       decisions: plan.decisions.map((d) => {
         const createdAt = Math.max(dayStart + d.atMin, nowMinutes);
+        // A presenter the story does not know becomes "nobody in particular".
+        const presenter: Presenter =
+          d.presenter?.kind === "npc"
+            ? d.presenter.npcId && knownNpcs.has(d.presenter.npcId)
+              ? { kind: "npc", npcId: d.presenter.npcId }
+              : { kind: "self" }
+            : { kind: d.presenter?.kind ?? "self" };
+        const alone = d.defaultOutcome
+          ? {
+              ...d.defaultOutcome,
+              npcAffinityDeltas: (d.defaultOutcome.npcAffinityDeltas ?? []).filter((a) => knownNpcs.has(a.npcId)),
+            }
+          : null;
         return {
           id: randomUUID(),
           characterId: id,
@@ -266,6 +350,9 @@ export class SimService {
           prompt: d.prompt,
           options: d.options,
           defaultOptionId: d.defaultOptionId,
+          presenter,
+          line: (d.line ?? firstSentence(d.prompt)).slice(0, 120),
+          defaultOutcome: alone,
           createdAtSimMinutes: createdAt,
           expiresAtSimMinutes: createdAt + d.expiresAfterMin,
         };
@@ -277,12 +364,13 @@ export class SimService {
           id: randomUUID(),
           applied: false,
           simMinutes: at,
-          activityType: block.activityType,
+          // Not an activity: it is something that happened during one, so it is narrated on its own terms.
+          activityType: null,
           sceneKey: block.sceneKey,
           location: block.location,
-          withNpcIds: block.withNpcIds,
+          withNpcIds: [],
           title: e.title,
-          narrative: null,
+          narrative: e.text ?? null,
           statDeltas: e.statDeltas,
           importance: e.importance,
           kind: "notable",
@@ -303,12 +391,13 @@ export class SimService {
     const simMinutes = this.simNow(character);
     const simDay = simDayOf(simMinutes);
     const living = character.status === "active" || character.status === "paused";
-    const [pendingDecisions, recap] = living
-      ? await Promise.all([
-          sim.getOpenDecisions(this.db, characterId, simMinutes),
-          sim.getUnseenRecap(this.db, characterId),
-        ])
-      : [[], null];
+    const [pendingDecisions, recap, notifications, npcs, latestEntry] = await Promise.all([
+      living ? sim.getOpenDecisions(this.db, characterId, simMinutes) : [],
+      living ? sim.getUnseenRecap(this.db, characterId) : null,
+      living ? sim.getUnreadNotifications(this.db, characterId, simMinutes) : [],
+      sim.getNpcs(this.db, characterId),
+      sim.getLatestEntry(this.db, characterId, simMinutes),
+    ]);
 
     return {
       simMinutes,
@@ -322,6 +411,11 @@ export class SimService {
       money: state.money,
       pendingDecisions,
       recapAvailable: recap !== null,
+      locale: character.locale,
+      effects: living ? activeEffects(state.effects, state.needs.energy, simMinutes) : [],
+      people: npcs.map((n) => ({ id: n.id, name: n.name, role: n.role, affinity: n.affinity })),
+      latestEntry,
+      notifications,
     };
   }
 
@@ -354,6 +448,7 @@ export class SimService {
         this.gateway.call(
           "NarrateMoment",
           {
+            locale: localeContext(character.locale),
             name: character.name,
             facts: story.facts,
             events: batchOfTen.map((e) => ({
@@ -396,6 +491,7 @@ export class SimService {
         this.gateway.call(
           "GenerateRecap",
           {
+            locale: localeContext(character.locale),
             name: character.name,
             ageYears: ageYearsAt(character.startAgeYears, recap.toSimDay),
             facts: story.facts,
@@ -453,6 +549,7 @@ export class SimService {
             this.gateway.call(
               "GenerateObituary",
               {
+                locale: localeContext(character.locale),
                 name: character.name,
                 facts: story.facts,
                 ageAtDeath,
@@ -506,6 +603,7 @@ export class SimService {
         this.gateway.call(
           "ResolveDecision",
           {
+            locale: localeContext(character.locale),
             name: character.name,
             facts: story.facts,
             traits: character.traits,
@@ -521,10 +619,16 @@ export class SimService {
       // Only an option the player was told is high risk may end the life.
       if (option.risk !== "high") consequence.fatal = false;
 
+      const npcRoles = Object.fromEntries(npcs.map((n) => [n.id, n.role]));
+      const npcNames = new Map(npcs.map((n) => [n.id, n.name]));
+      const effect = consequence.fatal ? null : effectFor(consequence, npcRoles, simNow, decision.id);
+      const ripple = rippleOf(consequence.statDeltas, consequence.npcAffinityDeltas, npcNames, effect);
+
       const needs = { ...state.needs };
       for (const k of NEED_KEYS) needs[k] = clamp(needs[k] + (consequence.statDeltas[k] ?? 0), 0, 100);
       const next: SimState = {
         ...state,
+        effects: consequence.fatal ? [] : effect ? [effect] : state.effects.filter((e) => e.untilSimMinutes > simNow),
         needs,
         money: state.money + Math.round(consequence.statDeltas.money ?? 0),
         healthRisk: clamp(state.healthRisk + consequence.healthRiskDelta, 0, 1),
@@ -565,6 +669,7 @@ export class SimService {
         money: next.money,
         healthRisk: next.healthRisk,
         currentActivity: next.currentActivity,
+        effects: next.effects,
         facts: { ...story.facts, ...dropUndefined(consequence.factChanges) },
         npcDeltas: consequence.npcAffinityDeltas
           .filter((d) => knownNpcs.has(d.npcId))
@@ -584,6 +689,7 @@ export class SimService {
         decision: { ...decision, status: "chosen" as const, chosenOptionId: optionId, consequence },
         consequence,
         state: next,
+        ripple,
       };
     });
   }
@@ -629,6 +735,27 @@ export class SimService {
 }
 
 // ---------- Helpers and deterministic fallbacks ----------
+
+const firstSentence = (text: string) => {
+  const match = text.match(/^.*?[.!?](\s|$)/);
+  return (match ? match[0] : text).trim();
+};
+
+/** Everything an outcome changed, with people named, ready for the ripple pill and the Catch-Up Card. */
+function rippleOf(
+  statDeltas: StatDeltas,
+  affinity: { npcId: string; delta: number }[],
+  npcNames: Map<string, string>,
+  effect: StatusEffect | null,
+): Ripple {
+  return {
+    statDeltas,
+    people: affinity
+      .filter((a) => npcNames.has(a.npcId) && a.delta !== 0)
+      .map((a) => ({ name: npcNames.get(a.npcId)!.split(" ")[0]!, delta: a.delta })),
+    effect,
+  };
+}
 
 const npcContext = (npcs: Npc[]) =>
   npcs.map((n) => ({ id: n.id, name: n.name, role: n.role, affinity: n.affinity, summary: n.summary }));

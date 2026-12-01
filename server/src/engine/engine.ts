@@ -7,6 +7,8 @@ import {
   type CurrentActivity,
   type DecisionConsequence,
   type DecisionOption,
+  type DefaultOutcome,
+  type StatusEffect,
   type Needs,
   type PlanBlock,
   type SimEvent,
@@ -20,6 +22,7 @@ import {
   fallbackConsequence,
   routineTitle,
 } from "./content";
+import { effectFor } from "./effects";
 import { pick, seededRng } from "./rng";
 
 /**
@@ -46,6 +49,8 @@ export interface EngineState {
   healthRisk: number;
   lowNeedsStreakDays: number;
   currentActivity: CurrentActivity | null;
+  /** Status effects still running. */
+  effects: StatusEffect[];
 }
 
 /** Something stored earlier that takes effect at a known game minute. */
@@ -58,6 +63,8 @@ export type ScheduledEffect =
       atSimMinutes: number;
       prompt: string;
       defaultOption: DecisionOption;
+      /** What happens when the character decides alone, if the plan said. */
+      defaultOutcome?: DefaultOutcome | null;
     };
 
 export interface EngineInput {
@@ -73,6 +80,10 @@ export interface EngineInput {
   /** Stored day plans by simDay. A day without one is a "skipped" day and uses the routine. */
   plans: Map<number, PlanBlock[]>;
   scheduled: ScheduledEffect[];
+  /** Multiplier for money earned and spent, from the character's locale. Default 1. */
+  moneyScale?: number;
+  /** Role by NPC id, used to tell when an outcome breaks a heart. */
+  npcRoles?: Record<string, string>;
 }
 
 export type EngineEvent = Omit<SimEvent, "id" | "characterId" | "simDay">;
@@ -80,7 +91,13 @@ export type EngineEvent = Omit<SimEvent, "id" | "characterId" | "simDay">;
 export interface EngineResult {
   state: EngineState;
   events: EngineEvent[];
-  resolvedDecisions: { id: string; optionId: string; consequence: DecisionConsequence }[];
+  resolvedDecisions: {
+    id: string;
+    optionId: string;
+    consequence: DecisionConsequence;
+    atSimMinutes: number;
+    effect: StatusEffect | null;
+  }[];
   appliedEventIds: string[];
   death: { atSimMinutes: number; cause: CauseOfDeath } | null;
   /** Skipped days (no stored plan) whose end was crossed in this run. */
@@ -137,6 +154,9 @@ export function advance(input: EngineInput): EngineResult {
   let money = input.state.money;
   let healthRisk = input.state.healthRisk;
   let streak = input.state.lowNeedsStreakDays;
+  let effects = input.state.effects ?? [];
+  const moneyScale = input.moneyScale ?? 1;
+  const npcRoles = input.npcRoles ?? {};
 
   const events: EngineEvent[] = [];
   const resolvedDecisions: EngineResult["resolvedDecisions"] = [];
@@ -170,7 +190,13 @@ export function advance(input: EngineInput): EngineResult {
       skippedDays++;
       const rng = seededRng(characterId, day, "happening");
       if (rng() < HAPPENING_CHANCE_PER_DAY) {
-        const happening = pick(HAPPENINGS, rng());
+        const picked = pick(HAPPENINGS, rng());
+        const happening = {
+          title: picked.title,
+          statDeltas: picked.statDeltas.money
+            ? { ...picked.statDeltas, money: picked.statDeltas.money * moneyScale }
+            : picked.statDeltas,
+        };
         applyDeltas(happening.statDeltas);
         events.push({
           simMinutes: day * SIM_MINUTES_PER_DAY + 480 + Math.floor(rng() * 720),
@@ -267,10 +293,29 @@ export function advance(input: EngineInput): EngineResult {
         applyDeltas(effect.statDeltas);
         appliedEventIds.push(effect.id);
       } else {
-        const consequence = fallbackConsequence(name, effect.defaultOption, false);
+        // The plan may say what happens when they decide alone; otherwise use the fixed outcome for the risk level.
+        const consequence: DecisionConsequence = effect.defaultOutcome
+          ? {
+              narrative: effect.defaultOutcome.narrative,
+              statDeltas: effect.defaultOutcome.statDeltas,
+              npcAffinityDeltas: effect.defaultOutcome.npcAffinityDeltas ?? [],
+              factChanges: {},
+              healthRiskDelta: 0,
+              fatal: false,
+              statusEffect: effect.defaultOutcome.statusEffect ?? null,
+            }
+          : fallbackConsequence(name, effect.defaultOption, false);
         applyDeltas(consequence.statDeltas);
         healthRisk = clamp(healthRisk + consequence.healthRiskDelta, 0, 1);
-        resolvedDecisions.push({ id: effect.id, optionId: effect.defaultOption.id, consequence });
+        const mark = effectFor(consequence, npcRoles, m, effect.id);
+        if (mark) effects = [mark];
+        resolvedDecisions.push({
+          id: effect.id,
+          optionId: effect.defaultOption.id,
+          consequence,
+          atSimMinutes: m,
+          effect: mark,
+        });
         events.push({
           simMinutes: m,
           activityType: null,
@@ -278,7 +323,7 @@ export function advance(input: EngineInput): EngineResult {
           location: null,
           withNpcIds: [],
           title: `Decided alone: ${effect.defaultOption.label}`,
-          narrative: `${effect.prompt} ${consequence.narrative}`,
+          narrative: consequence.narrative,
           statDeltas: consequence.statDeltas,
           importance: 3,
           kind: "decision_result",
@@ -317,7 +362,7 @@ export function advance(input: EngineInput): EngineResult {
 
     if (mod === block.endMin - 1) {
       const perHour = ACTIVITY_RATES[block.activityType].money ?? 0;
-      if (perHour) money += Math.round((perHour * (block.endMin - block.startMin)) / 60);
+      if (perHour) money += Math.round((perHour * moneyScale * (block.endMin - block.startMin)) / 60);
     }
 
     m++;
@@ -332,6 +377,7 @@ export function advance(input: EngineInput): EngineResult {
       money,
       healthRisk,
       lowNeedsStreakDays: streak,
+      effects: finalDeath ? [] : effects.filter((e) => e.untilSimMinutes > m),
       currentActivity: finalDeath
         ? null
         : activityAt(plans.get(Math.floor(m / SIM_MINUTES_PER_DAY)) ?? routine, m),

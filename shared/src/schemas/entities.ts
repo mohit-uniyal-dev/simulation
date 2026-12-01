@@ -2,8 +2,11 @@ import { z } from "zod";
 import {
   ACTIVITY_TYPES,
   CAUSE_OF_DEATH_CATEGORIES,
+  NOTIFICATION_KINDS,
+  PRESENTER_KINDS,
   SCENE_KEYS,
   SIM_MINUTES_PER_DAY,
+  STATUS_EFFECT_KINDS,
 } from "../constants";
 
 export const IdSchema = z.uuid();
@@ -87,6 +90,8 @@ export const CharacterSchema = z.object({
   name: z.string().min(1).max(60),
   gender: z.string().min(1).max(30),
   startAgeYears: z.number().int().min(18).max(70),
+  /** Country code of a locale pack. */
+  locale: z.string().min(2).max(12).default("GLOBAL"),
   traits: TraitsSchema,
   avatar: AvatarSchema,
   portraitUrl: z.string().nullable(),
@@ -196,6 +201,24 @@ export const CurrentActivitySchema = z.object({
   thoughts: z.array(z.string()).default([]),
 });
 
+// ---------- Status effects ----------
+
+export const StatusEffectKindSchema = z.enum(STATUS_EFFECT_KINDS);
+
+/** A visible mark a big moment leaves on the character for a while. */
+export const StatusEffectSchema = z.object({
+  kind: StatusEffectKindSchema,
+  untilSimMinutes: z.number().int(),
+  label: z.string(),
+  sourceDecisionId: z.string().nullable().default(null),
+});
+
+/** An effect an outcome asks for, before it has an end time. */
+export const EffectRequestSchema = z.object({
+  kind: StatusEffectKindSchema,
+  days: z.number().int().min(1).max(2),
+});
+
 export const SimStateSchema = z.object({
   characterId: IdSchema,
   lastAdvancedSimMinutes: z.number().int().min(0),
@@ -204,6 +227,7 @@ export const SimStateSchema = z.object({
   money: z.number().int(),
   healthRisk: z.number().min(0).max(1),
   lowNeedsStreakDays: z.number().int().min(0),
+  effects: z.array(StatusEffectSchema).default([]),
 });
 
 // ---------- DayPlan ----------
@@ -254,13 +278,30 @@ export const DecisionOptionSchema = z.object({
   hint: z.string(),
 });
 
+const AffinityDeltaSchema = z.object({ npcId: z.string(), delta: z.number().int() });
+
 export const DecisionConsequenceSchema = z.object({
   narrative: z.string().min(1),
   statDeltas: StatDeltasSchema,
-  npcAffinityDeltas: z.array(z.object({ npcId: z.string(), delta: z.number().int() })),
+  npcAffinityDeltas: z.array(AffinityDeltaSchema),
   factChanges: LifeFactsSchema.partial(),
   healthRiskDelta: z.number().min(-1).max(1),
   fatal: z.boolean(),
+  statusEffect: EffectRequestSchema.nullish(),
+});
+
+/** What happens if the character decides alone. Written with the plan; never fatal. */
+export const DefaultOutcomeSchema = z.object({
+  narrative: z.string().min(1),
+  statDeltas: StatDeltasSchema,
+  npcAffinityDeltas: z.array(AffinityDeltaSchema).default([]),
+  statusEffect: EffectRequestSchema.nullish(),
+});
+
+/** Who brings a decision onto the stage. */
+export const PresenterSchema = z.object({
+  kind: z.enum(PRESENTER_KINDS),
+  npcId: z.string().nullish(),
 });
 
 export const DecisionSchema = z
@@ -271,6 +312,8 @@ export const DecisionSchema = z
     prompt: z.string().min(1),
     options: z.array(DecisionOptionSchema).min(2).max(3),
     defaultOptionId: z.string(),
+    presenter: PresenterSchema.default({ kind: "self" }),
+    line: z.string().nullable().default(null),
     createdAtSimMinutes: z.number().int(),
     expiresAtSimMinutes: z.number().int(),
     status: z.enum(["pending", "chosen", "expired_auto"]),
@@ -302,6 +345,32 @@ export const MemorySchema = z.object({
   summary: z.string().min(1),
 });
 
+// ---------- Ripple and notifications ----------
+
+/** Everything a resolved choice changed, with names resolved, ready to show. */
+export const RippleSchema = z.object({
+  statDeltas: StatDeltasSchema,
+  people: z.array(z.object({ name: z.string(), delta: z.number().int() })),
+  effect: StatusEffectSchema.nullable().default(null),
+});
+
+export const NotificationEventSchema = z.object({
+  id: IdSchema,
+  characterId: IdSchema,
+  kind: z.enum(NOTIFICATION_KINDS),
+  title: z.string(),
+  body: z.string(),
+  decisionId: z.string().nullable(),
+  payload: z.object({
+    prompt: z.string().optional(),
+    presenterName: z.string().nullish(),
+    chosenLabel: z.string().optional(),
+    narrative: z.string().optional(),
+    ripple: RippleSchema.optional(),
+  }),
+  dueSimMinutes: z.number().int(),
+});
+
 // ---------- Types ----------
 
 export type User = z.infer<typeof UserSchema>;
@@ -325,3 +394,10 @@ export type DecisionConsequence = z.infer<typeof DecisionConsequenceSchema>;
 export type Decision = z.infer<typeof DecisionSchema>;
 export type Nudge = z.infer<typeof NudgeSchema>;
 export type Memory = z.infer<typeof MemorySchema>;
+export type StatusEffect = z.infer<typeof StatusEffectSchema>;
+export type StatusEffectKind = z.infer<typeof StatusEffectKindSchema>;
+export type EffectRequest = z.infer<typeof EffectRequestSchema>;
+export type DefaultOutcome = z.infer<typeof DefaultOutcomeSchema>;
+export type Presenter = z.infer<typeof PresenterSchema>;
+export type Ripple = z.infer<typeof RippleSchema>;
+export type NotificationEvent = z.infer<typeof NotificationEventSchema>;

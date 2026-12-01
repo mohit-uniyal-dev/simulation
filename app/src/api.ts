@@ -1,14 +1,14 @@
 import type {
   CharacterDraftResponse,
+  CharacterResponse,
+  ChooseDecisionResponse,
+  CreateCharacterRequest,
   DemoPreset,
   HealthResponse,
-  ChooseDecisionResponse,
-  ObituaryResponse,
-  RecapResponse,
-  CharacterResponse,
-  CreateCharacterRequest,
   LifeStory,
   NowResponse,
+  ObituaryResponse,
+  RecapResponse,
   TimelineResponse,
   User,
 } from "@sim/shared";
@@ -84,10 +84,10 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown):
 
 export const api = {
   health: () => request<HealthResponse>("GET", "/health"),
-  /** Demo servers only: replaces this device's life with a ready-made one. */
-  demoPreset: (preset: DemoPreset, name?: string) =>
-    request<CharacterDraftResponse>("POST", "/dev/demo-preset", { preset, name }),
   session: () => request<{ token: string; user: User }>("POST", "/auth/session"),
+  /** Demo servers only: replaces this device's life with a ready-made one. */
+  demoPreset: (preset: DemoPreset, locale: string) =>
+    request<CharacterDraftResponse>("POST", "/dev/demo-preset", { preset, locale }),
   createCharacter: (body: Omit<CreateCharacterRequest, "startAgeYears"> & { startAgeYears?: number }) =>
     request<CharacterDraftResponse>("POST", "/characters", body),
   character: (id: string) => request<CharacterDraftResponse>("GET", `/characters/${id}`),
@@ -105,6 +105,10 @@ export const api = {
   /** Null when there is nothing to recap. */
   recap: (id: string) => request<RecapResponse | null>("GET", `/characters/${id}/recap`),
   obituary: (id: string) => request<ObituaryResponse>("GET", `/characters/${id}/obituary`),
+  readNotifications: (ids: string[]) => request<{ read: number }>("POST", "/notifications/read", { ids }),
+  /** Full-version hook: lets the server reach this device with push notifications. */
+  registerPushToken: (token: string, platform: "ios" | "android" | "web") =>
+    request<{ ok: boolean }>("POST", "/devices/push-token", { token, platform }),
   pause: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/pause`),
   resume: (id: string) => request<CharacterResponse>("POST", `/characters/${id}/resume`),
   timeTravel: (id: string, realMinutes: number) =>

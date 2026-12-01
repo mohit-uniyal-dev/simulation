@@ -5,6 +5,8 @@ import {
   DayBlocksSchema,
   DecisionConsequenceSchema,
   DecisionOptionSchema,
+  DefaultOutcomeSchema,
+  PresenterSchema,
   EndingSummarySchema,
   LifeFactsSchema,
   NeedsSchema,
@@ -19,6 +21,15 @@ export const SAFETY_BLOCK =
   "a decision option, or a thought. Deaths may only result from old age, illness, accident, neglect " +
   "of health, or dramatic external storyline events. Keep all content suitable for a general " +
   "audience: no sexual content, no graphic violence, no hate.";
+
+/** Where the character lives. Added to every contract so the model writes a life that belongs there. */
+export const LocaleContextSchema = z.object({
+  code: z.string(),
+  country: z.string(),
+  currency: z.string(),
+  promptHook: z.string(),
+});
+const locale = LocaleContextSchema.optional();
 
 const MemoryContextSchema = z.object({
   chapter: z.string(),
@@ -47,6 +58,7 @@ export const GenerateLifeStoryInputSchema = z.object({
   legacyHook: z.string().optional(),
   /** 0 for the first draft; 1, 2... for re-rolls, which must differ from earlier drafts. */
   variant: z.number().int().min(0).default(0),
+  locale,
 });
 
 export const GenerateLifeStoryOutputSchema = z.object({
@@ -72,6 +84,7 @@ export const GenerateLifeStoryOutputSchema = z.object({
 // ---------- 4.2 GenerateDayPlan ----------
 
 export const GenerateDayPlanInputSchema = z.object({
+  locale,
   name: z.string().default(""),
   facts: LifeFactsSchema,
   traits: TraitsSchema,
@@ -93,6 +106,11 @@ export const PlannedDecisionSchema = z
     prompt: z.string().min(1),
     options: z.array(DecisionOptionSchema).min(2).max(3),
     defaultOptionId: z.string(),
+    /** Who raises it: one of the people in the character's life, a phone call, a letter, or nobody. */
+    presenter: PresenterSchema.default({ kind: "self" }),
+    /** What the presenter says, in their own voice, at most 90 characters. */
+    line: z.string().max(120).nullish(),
+    defaultOutcome: DefaultOutcomeSchema.nullish(),
   })
   .refine(
     (d) => d.options.some((o) => o.id === d.defaultOptionId),
@@ -108,6 +126,8 @@ export const GenerateDayPlanOutputSchema = z.object({
         title: z.string().min(1),
         importance: z.number().int().min(1).max(5),
         statDeltas: StatDeltasSchema,
+        /** One sentence for the diary. */
+        text: z.string().max(300).nullish(),
       }),
     )
     .max(2),
@@ -117,6 +137,7 @@ export const GenerateDayPlanOutputSchema = z.object({
 // ---------- 4.3 NarrateMoment ----------
 
 export const NarrateMomentInputSchema = z.object({
+  locale,
   name: z.string().default(""),
   facts: LifeFactsSchema,
   events: z
@@ -140,6 +161,7 @@ export const NarrateMomentOutputSchema = z.object({
 // ---------- 4.4 ResolveDecision ----------
 
 export const ResolveDecisionInputSchema = z.object({
+  locale,
   name: z.string().default(""),
   facts: LifeFactsSchema,
   traits: TraitsSchema,
@@ -155,6 +177,7 @@ export const ResolveDecisionOutputSchema = DecisionConsequenceSchema;
 // ---------- 4.5 GenerateRecap ----------
 
 export const GenerateRecapInputSchema = z.object({
+  locale,
   name: z.string().default(""),
   ageYears: z.number().int().optional(),
   facts: LifeFactsSchema,
@@ -177,6 +200,7 @@ export const GenerateRecapOutputSchema = z.object({
 // ---------- 4.6 GenerateObituary ----------
 
 export const GenerateObituaryInputSchema = z.object({
+  locale,
   name: z.string(),
   facts: LifeFactsSchema,
   ageAtDeath: z.number().int(),

@@ -1,45 +1,53 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   ageYearsAt,
-  formatSimClock,
   minuteOfDay,
   simDayOf,
   type Character,
   type Decision,
+  type NotificationEvent,
   type NowResponse,
   type RecapResponse,
+  type Ripple,
   type SimEvent,
-  type StatDeltas,
 } from "@sim/shared";
 import { api } from "../api";
-import { Crossroads, countdown } from "../components/Crossroads";
-import { DevBar } from "../components/DevBar";
-import { RecapModal } from "../components/RecapModal";
-import { SceneCard } from "../components/SceneCard";
-import { Timeline } from "../components/Timeline";
-import { Button, Card, ErrorText, FloatingDelta, NeedBar, SectionTitle, type Burst } from "../components/ui";
+import { CatchUpCard } from "../components/CatchUpCard";
+import { ChoiceTray, RipplePill } from "../components/ChoiceTray";
+import { DevPill } from "../components/DevPill";
+import { DiaryDrawer, DiaryHandle } from "../components/DiaryDrawer";
+import { NeedRings, NotificationList, TopHud } from "../components/Hud";
+import { Stage, type Visitor } from "../components/Stage";
+import { Button, ErrorText, type Burst } from "../components/ui";
 import { ACTIVITY_LABEL } from "../scenes";
-import { colors, radius, space } from "../theme";
+import { colors, fonts, space } from "../theme";
 import { Obituary } from "./Obituary";
 
 interface Props {
   character: Character;
   onNewLife: () => void;
-  /** Show the time-skip bar (development builds, and servers running in demo mode). */
+  /** Show the tester pill (development builds, and servers running in demo mode). */
   timeSkip: boolean;
+  /** Demo servers show the bell all the time, so the notification flow can be tested without push. */
+  demoMode: boolean;
   /** Demo servers: lets the tester jump to a ready-made life at another stage. */
   onDemoPreset?: () => void;
 }
 
 const REFRESH_MS = 60_000;
+const isCatchUp = (n: NotificationEvent) => n.kind === "acted_alone" || n.kind === "major_event";
 
 /**
  * The live view. The server owns the simulation: this screen fetches the current
  * state, ticks the clock locally between fetches, and refetches when the activity
  * ends, every minute, and whenever the app returns to the foreground.
+ *
+ * Layout: the world fills the screen. The HUD floats over the top of it, the need
+ * rings and the diary handle sit in a short tray underneath, and everything else
+ * (choices, the diary, the catch-up card) slides over the stage and away again.
  */
-export function Live({ character, onNewLife, timeSkip, onDemoPreset }: Props) {
+export function Live({ character, onNewLife, timeSkip, demoMode, onDemoPreset }: Props) {
   const id = character.id;
   const [now, setNow] = useState<NowResponse | null>(null);
   const [events, setEvents] = useState<SimEvent[]>([]);
@@ -47,43 +55,78 @@ export function Live({ character, onNewLife, timeSkip, onDemoPreset }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState("");
-  const [recap, setRecap] = useState<RecapResponse | null>(null);
   const [activeDecision, setActiveDecision] = useState<Decision | null>(null);
-  // The stat changes from the latest decision, shown as floating badges on the bars.
-  const [changes, setChanges] = useState<{ id: number; deltas: StatDeltas } | null>(null);
-  const burst = (key: keyof StatDeltas): Burst | undefined =>
-    changes && changes.deltas[key] ? { id: changes.id, value: changes.deltas[key]! } : undefined;
+  const [diaryOpen, setDiaryOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [catchUp, setCatchUp] = useState<{ recap: RecapResponse | null; items: NotificationEvent[] } | null>(null);
+  // What the latest decision changed: shown as a pill and as floating badges on the rings.
+  const [ripple, setRipple] = useState<{ id: number; ripple: Ripple } | null>(null);
+  const [changes, setChanges] = useState<{ id: number; ripple: Ripple } | null>(null);
+  const burst = (key: string): Burst | undefined => {
+    const value = changes?.ripple.statDeltas[key as keyof Ripple["statDeltas"]];
+    return changes && value ? { id: changes.id, value } : undefined;
+  };
   const [, setTick] = useState(0);
   const fetchedAt = useRef(0);
   const inFlight = useRef(false);
+  const queued = useRef<boolean | null>(null);
+  const refreshRef = useRef<(returning?: boolean) => void>(() => undefined);
 
-  const refresh = useCallback(async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    try {
-      // In parallel: the server serialises them per character, so this costs one wait, not two.
-      const [fresh, page] = await Promise.all([api.now(id), api.timeline(id)]);
-      fetchedAt.current = Date.now();
-      setNow(fresh);
-      setEvents(page.events);
-      setCursor(page.nextCursor);
-      setError("");
-      // The server hands a recap over once, so keep it until the player dismisses it.
-      if (fresh.recapAvailable) {
-        const away = await api.recap(id);
-        if (away) setRecap(away);
+  const markRead = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    setNow((n) => (n ? { ...n, notifications: n.notifications.filter((x) => !ids.includes(x.id)) } : n));
+    api.readNotifications(ids).catch(() => undefined);
+  }, []);
+
+  /** `returning` is true when the player has been away (launch, foreground, a time skip). */
+  const refresh = useCallback(
+    async (returning = false) => {
+      if (inFlight.current) {
+        // Run once more when the current fetch lands, so a time skip is never missed.
+        queued.current = returning || queued.current === true;
+        return;
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load the simulation.");
-    } finally {
-      inFlight.current = false;
-    }
-  }, [id]);
+      inFlight.current = true;
+      try {
+        // In parallel: the server serialises them per character, so this costs one wait, not two.
+        const [fresh, page] = await Promise.all([api.now(id), api.timeline(id)]);
+        fetchedAt.current = Date.now();
+        // An alert for a crossroads that is no longer open has nothing left to say.
+        const open = new Set(fresh.pendingDecisions.map((d) => d.id));
+        const stale = fresh.notifications.filter((n) => n.kind === "crossroads_open" && !(n.decisionId && open.has(n.decisionId)));
+        if (stale.length) {
+          fresh.notifications = fresh.notifications.filter((n) => !stale.includes(n));
+          api.readNotifications(stale.map((n) => n.id)).catch(() => undefined);
+        }
+        setNow(fresh);
+        setEvents(page.events);
+        setCursor(page.nextCursor);
+        setError("");
+        // The server hands a recap over once, so keep it until the player dismisses it.
+        const recap = fresh.recapAvailable ? await api.recap(id) : null;
+        const items = fresh.notifications.filter(isCatchUp);
+        if (fresh.status !== "deceased" && (recap || (returning && items.length > 0))) {
+          setCatchUp((prev) => ({ recap: recap ?? prev?.recap ?? null, items }));
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load the simulation.");
+      } finally {
+        inFlight.current = false;
+        if (queued.current !== null) {
+          const again = queued.current;
+          queued.current = null;
+          refreshRef.current(again);
+        }
+      }
+    },
+    [id],
+  );
+  refreshRef.current = refresh;
 
   useEffect(() => {
-    refresh();
+    refresh(true);
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh();
+      if (state === "active") refresh(true);
     });
     return () => sub.remove();
   }, [refresh]);
@@ -135,148 +178,162 @@ export function Live({ character, onNewLife, timeSkip, onDemoPreset }: Props) {
     }
   }
 
+  const clearRipple = useCallback(() => setRipple(null), []);
+
   if (!now) {
     return (
       <View style={styles.center}>
         <Text style={styles.muted}>{error || "Loading…"}</Text>
-        {error ? <Button label="Try again" onPress={refresh} /> : null}
+        {error ? <Button label="Try again" onPress={() => refresh(true)} /> : null}
       </View>
     );
   }
 
   const simDay = simDayOf(simMinutes);
   const age = ageYearsAt(character.startAgeYears, simDay);
-  const deceased = now.status === "deceased";
+  const locale = now.locale;
+  const diary = diaryOpen && (
+    <DiaryDrawer
+      title={now.status === "deceased" ? "Final diary" : "Diary"}
+      events={events}
+      hasMore={cursor !== null}
+      loadingMore={loadingMore}
+      onLoadMore={loadMore}
+      onClose={() => setDiaryOpen(false)}
+    />
+  );
+
+  if (now.status === "deceased") {
+    return (
+      <View style={styles.afterlife}>
+        <ScrollView contentContainerStyle={styles.page}>
+          <Obituary character={character} onNewLife={onNewLife} />
+          <Button testID="final-diary" variant="secondary" label="Read their diary" onPress={() => setDiaryOpen(true)} />
+          <ErrorText>{error}</ErrorText>
+        </ScrollView>
+        {diary}
+      </View>
+    );
+  }
+
+  const paused = now.status === "paused";
   const activity = now.currentActivity;
-  const caption = activity
-    ? `${activity.note || (ACTIVITY_LABEL[activity.type] ?? activity.type)} · ${activity.location}`
-    : "Between things";
+  const caption = activity ? `${activity.note || (ACTIVITY_LABEL[activity.type] ?? activity.type)} · ${activity.location}` : "Between things";
+  const effect = now.effects.find((e) => e.untilSimMinutes > simMinutes) ?? null;
+
+  // The crossroads closest to running out is the one standing on the stage.
+  const pending = now.pendingDecisions.filter((d) => d.expiresAtSimMinutes > simMinutes).sort((a, b) => a.expiresAtSimMinutes - b.expiresAtSimMinutes);
+  const front = pending[0];
+  const person = front?.presenter.kind === "npc" ? now.people.find((p) => p.id === front.presenter.npcId) : undefined;
+  const visitor: Visitor | null =
+    front && !activeDecision
+      ? {
+          kind: front.presenter.kind === "npc" && !person ? "self" : front.presenter.kind,
+          name: person?.name ?? null,
+          role: person?.role ?? null,
+          line: front.line ?? front.prompt,
+          risky: front.options.some((o) => o.risk === "high"),
+          minutesLeft: front.expiresAtSimMinutes - simMinutes,
+          more: pending.length - 1,
+          disabled: paused,
+          onDecide: () => setActiveDecision(front),
+        }
+      : null;
+
+  function pickNotification(n: NotificationEvent) {
+    setBellOpen(false);
+    if (n.kind === "crossroads_open") {
+      const decision = pending.find((d) => d.id === n.decisionId);
+      markRead([n.id]);
+      if (decision && !paused) setActiveDecision(decision);
+    } else {
+      setCatchUp({ recap: null, items: now!.notifications.filter(isCatchUp) });
+    }
+  }
+
+  function dismissCatchUp() {
+    markRead(now!.notifications.filter(isCatchUp).map((n) => n.id));
+    setCatchUp(null);
+  }
 
   return (
-    <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{character.name}</Text>
-            <Text style={styles.sub} testID="clock">
-              Age {age} · Day {simDay + 1} · {formatSimClock(simMinutes)}
-            </Text>
-          </View>
-          {!deceased && (
-            <Pressable
-              testID="pause-button"
-              accessibilityRole="button"
-              accessibilityLabel={now.status === "paused" ? "Resume the simulation" : "Pause the simulation"}
-              disabled={toggling}
-              onPress={togglePause}
-              style={[styles.pause, toggling && { opacity: 0.5 }]}
-            >
-              <Text style={styles.pauseLabel}>{now.status === "paused" ? "▶ Resume" : "⏸ Pause"}</Text>
-            </Pressable>
-          )}
-        </View>
+    <View style={styles.root}>
+      <View style={styles.stageWrap}>
+        <Stage
+          sceneKey={activity?.sceneKey ?? null}
+          locale={locale}
+          activityType={activity?.type ?? null}
+          minuteOfDay={minuteOfDay(simMinutes)}
+          avatar={character.avatar}
+          needs={now.needs}
+          thoughts={activity?.thoughts}
+          caption={caption}
+          paused={paused}
+          effect={effect?.kind ?? null}
+          visitor={visitor}
+          topInset={effect || paused ? 104 : 78}
+        />
+        <TopHud
+          name={character.name}
+          age={age}
+          simDay={simDay}
+          simMinutes={simMinutes}
+          money={now.money}
+          locale={locale}
+          moneyBurst={burst("money")}
+          effect={effect}
+          paused={paused}
+          showPause
+          pauseBusy={toggling}
+          onPause={togglePause}
+          showBell={demoMode || now.notifications.length > 0}
+          unread={now.notifications.length}
+          onBell={() => setBellOpen((o) => !o)}
+        />
+        {ripple && !activeDecision && <RipplePill key={ripple.id} ripple={ripple.ripple} locale={locale} onDone={clearRipple} />}
+        {timeSkip && <DevPill characterId={id} onJumped={() => refresh(true)} onDemoPreset={onDemoPreset} />}
+        {bellOpen && <NotificationList items={now.notifications} onPick={pickNotification} onClose={() => setBellOpen(false)} />}
+      </View>
 
-        {deceased ? (
-          <Obituary character={character} onNewLife={onNewLife} />
-        ) : (
-          <SceneCard
-            sceneKey={activity?.sceneKey ?? null}
-            activityType={activity?.type ?? null}
-            minuteOfDay={minuteOfDay(simMinutes)}
-            avatar={character.avatar}
-            needs={now.needs}
-            thoughts={activity?.thoughts}
-            caption={caption}
-            paused={now.status === "paused"}
-          />
-        )}
+      <View style={styles.tray}>
+        <NeedRings needs={now.needs} bursts={burst} />
+        {error ? <Text style={styles.trayError}>{error}</Text> : null}
+        <DiaryHandle latest={now.latestEntry} onOpen={() => setDiaryOpen(true)} />
+      </View>
 
-        {!deceased &&
-          now.pendingDecisions
-            .filter((d) => d.expiresAtSimMinutes > simMinutes)
-            .map((d) => {
-              const risky = d.options.some((o) => o.risk === "high");
-              return (
-                <View key={d.id} style={[styles.banner, risky && styles.bannerRisky]} testID="decision-card">
-                  <Text style={styles.bannerKicker}>
-                    🔀 Crossroads{risky ? " · ⚠ includes a high-risk choice" : ""}
-                  </Text>
-                  <Text style={styles.bannerText}>{d.prompt}</Text>
-                  <Text style={styles.bannerTime}>Decide within {countdown(d.expiresAtSimMinutes - simMinutes)}</Text>
-                  <Button
-                    testID="decide-button"
-                    label="Decide"
-                    onPress={() => setActiveDecision(d)}
-                    disabled={now.status !== "active"}
-                  />
-                </View>
-              );
-            })}
-
-        {!deceased && (
-        <Card>
-          <View style={styles.statsHeader}>
-            <SectionTitle>How they are doing</SectionTitle>
-            <View>
-              <Text style={styles.money} testID="money">
-                💰 {now.money.toLocaleString()}
-              </Text>
-              <FloatingDelta burst={burst("money")} />
-            </View>
-          </View>
-          <NeedBar label="Energy" icon="⚡" value={now.needs.energy} burst={burst("energy")} />
-          <NeedBar label="Hunger" icon="🍞" value={now.needs.hunger} burst={burst("hunger")} />
-          <NeedBar label="Mood" icon="🙂" value={now.needs.mood} burst={burst("mood")} />
-          <NeedBar label="Health" icon="❤️" value={now.needs.health} burst={burst("health")} />
-          <NeedBar label="Social" icon="👥" value={now.needs.social} burst={burst("social")} />
-        </Card>
-        )}
-
-        <Card>
-          <SectionTitle>{deceased ? "Final journal" : "Journal"}</SectionTitle>
-          <Timeline events={events} hasMore={cursor !== null} loadingMore={loadingMore} onLoadMore={loadMore} />
-        </Card>
-        <ErrorText>{error}</ErrorText>
-      </ScrollView>
-
-      {timeSkip && !deceased && <DevBar characterId={id} onJumped={refresh} onDemoPreset={onDemoPreset} />}
-
+      {diary}
       {activeDecision && (
-        <Crossroads
+        <ChoiceTray
           decision={activeDecision}
           simMinutes={simMinutes}
           characterName={character.name}
+          locale={locale}
           onClose={() => setActiveDecision(null)}
           onResolved={(outcome) => {
             setActiveDecision(null);
             if (outcome && !outcome.consequence.fatal) {
-              setChanges({ id: Date.now(), deltas: outcome.consequence.statDeltas });
+              const next = { id: Date.now(), ripple: outcome.ripple };
+              setRipple(next);
+              setChanges(next);
             }
             refresh();
           }}
         />
       )}
-      {recap && !activeDecision && (
-        <RecapModal recap={recap} characterName={character.name} onClose={() => setRecap(null)} />
+      {catchUp && !activeDecision && (
+        <CatchUpCard characterName={character.name} locale={locale} recap={catchUp.recap} items={catchUp.items} onDismiss={dismissCatchUp} />
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { padding: space.lg, gap: space.md, paddingBottom: 32, maxWidth: 560, width: "100%", alignSelf: "center" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, padding: space.xl },
-  muted: { color: colors.muted, fontSize: 15, textAlign: "center" },
-  header: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: space.sm },
-  name: { fontSize: 24, fontWeight: "800", color: colors.ink },
-  sub: { fontSize: 14, color: colors.muted, fontVariant: ["tabular-nums"] },
-  pause: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.md },
-  pauseLabel: { fontSize: 14, fontWeight: "700", color: colors.ink },
-  banner: { backgroundColor: "#FFF4D6", borderRadius: radius.md, padding: space.md, borderWidth: 1, borderColor: "#F0DCA0", gap: 6 },
-  bannerRisky: { borderColor: colors.danger, borderWidth: 2 },
-  bannerKicker: { fontSize: 12, fontWeight: "700", color: colors.ink, textTransform: "uppercase", letterSpacing: 0.5 },
-  bannerText: { fontSize: 15, fontWeight: "600", color: colors.ink, lineHeight: 21 },
-  bannerTime: { fontSize: 12, color: colors.muted, fontVariant: ["tabular-nums"], marginBottom: 4 },
-  statsHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  money: { fontSize: 15, fontWeight: "700", color: colors.ink, fontVariant: ["tabular-nums"] },
+  root: { flex: 1, backgroundColor: colors.inkDeep, maxWidth: 520, width: "100%", alignSelf: "center", overflow: "hidden" },
+  stageWrap: { flex: 1 },
+  tray: { backgroundColor: colors.inkDeep, paddingTop: 12, gap: 6, borderTopWidth: 1, borderTopColor: colors.glassLine },
+  trayError: { fontSize: 12, fontFamily: fonts.body, color: "#FF9A9D", textAlign: "center", paddingHorizontal: space.lg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, padding: space.xl, backgroundColor: colors.bg },
+  muted: { color: colors.muted, fontSize: 15, fontFamily: fonts.body, textAlign: "center" },
+  afterlife: { flex: 1, backgroundColor: colors.bg, maxWidth: 560, width: "100%", alignSelf: "center" },
+  page: { padding: space.lg, gap: space.md, paddingBottom: 40 },
 });

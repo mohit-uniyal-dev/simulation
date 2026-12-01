@@ -23,6 +23,29 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 - If a decision expires unanswered, the character decides on their own, in line with their personality.
 - **Nudges:** light, low-stakes suggestions the user can give at any time (for example "get some rest", "call your mother"). The character may follow or ignore a nudge depending on personality and current state.
 
+### Country and culture (locale)
+- Every character lives in a country, chosen in onboarding. The default is **India**; **Global** is a neutral, placeless setting.
+- The country shapes the whole life, not just labels: currency (₹ for India), cities, names, how people commute (metro, auto, scooty), what and where they eat (chai, tiffin, a darshini lunch), festivals, and the dilemmas themselves (family expectations, an onsite offer abroad, a flat deposit, a monsoon ride).
+- A country is a **locale pack**: data plus a short prompt hook. The keyless demo ships hand-written India and Global packs. With a real model, any country works through the prompt hook even without a hand-written pack.
+- The locale is fixed for a life. A new life can pick a different one.
+- New characters and the demo's Quick start lives default to India. Quick start has a toggle so a tester can pick India or Global.
+
+### Status effects
+- Big moments leave a visible mark for a while. After a major decision the character may carry one status effect for 1–2 game days: **bandaged** (hurt), **exhausted**, **inspired**, or **heartbroken**.
+- An effect changes how the character looks, moves and thinks, so the player can see the consequence of a choice at a glance without opening the diary.
+- **Exhausted** also appears on its own whenever energy is very low, and clears once the character has rested.
+- Effects are presentational in this version: they do not change the simulation's numbers beyond what the decision itself did.
+
+### Catching up
+- Life does not wait. If a crossroads expires while the player is away, the character decides alone, and that choice has the same kind of consequences as a player's choice: needs, money, relationships, and possibly a status effect.
+- On return, a **Catch-Up Card** appears over the world before anything else. For each thing missed it shows what happened, what the character chose on their own, and the visible impact on their life and relationships. Major life events that happened unobserved (an illness, a windfall, a milestone birthday) are listed too.
+- The card is dismissible in one tap and never blocks the world for long. After a long absence it also carries the "While You Were Away" summary, so there is one card, not two.
+- Missed moments stay available from the notification bell until dismissed.
+
+### Notifications
+- Two moments are worth interrupting someone for: **a crossroads has opened** (urgent, it will expire), and **they acted on their own** (a crossroads expired unanswered). Tapping the first opens the choice; tapping the second opens the Catch-Up Card.
+- In the full version these are push notifications. In the demo they appear in an in-app bell with a badge, so the whole flow can be tested in a browser.
+
 ### Mortality
 - Every life ends. Not every character reaches old age.
 - Causes of death: old age, poor health or neglect (sustained low needs), risky player decisions, or dramatic storyline events (accident, illness).
@@ -34,10 +57,10 @@ Casual mobile players who enjoy short check-in sessions (1–3 minutes, several 
 
 ## User flows
 
-1. **Onboarding:** sign in, answer 6–8 personality setup categories, see the generated life story and portrait, re-roll up to 2 times, confirm. The simulation starts on confirm.
-2. **Check-in (core loop):** open the app, see the current scene (what the character is doing, where, and with whom), read the live timeline/journal, answer any pending crossroads, optionally send a nudge.
-3. **Return after absence:** a "While You Were Away" recap shows 3–5 highlights of the skipped period before the live scene.
-4. **Crossroads:** a push notification announces an important decision; the user picks an option before expiry and sees the consequence play out in the timeline.
+1. **Onboarding:** pick a country (India by default), answer 6–8 personality setup categories, see the generated life story and portrait, re-roll up to 2 times, confirm. The simulation starts on confirm.
+2. **Check-in (core loop):** open the app and land in the character's world: a full-screen living scene showing what they are doing, where, and with whom. Name, age, time and money float at the top; five small need rings sit at the bottom. The diary is one swipe up. The player answers any crossroads inside the scene and may send a nudge.
+3. **Return after absence:** the Catch-Up Card shows what was missed: decisions the character made alone and their impact, major events, and after a long absence a "While You Were Away" summary of 3–5 highlights.
+4. **Crossroads:** the person involved walks into the scene and speaks; the player taps them, picks one of 2–3 choice cards before the countdown runs out, and watches the outcome happen: the character reacts, a ripple pill summarises what changed (needs, money, relationships, any status effect), and the moment is written to the diary. A push notification announces important decisions when the app is closed.
 5. **End of life:** obituary and highlights screen, then start new or legacy descendant.
 6. **Account:** pause the simulation, delete character, delete account, notification settings.
 
@@ -50,6 +73,9 @@ The original concern: checking in is appealing but sessions are short. Approved 
 - "While You Were Away" recap rewards returning instead of punishing absence.
 - Long story arcs (career, relationships, health) that develop over real days.
 - Obituary and highlights are shareable; legacy descendants give replay value.
+- The world is the screen: a living stage instead of a dashboard, so a ten-second glance is rewarding on its own.
+- Consequences are visible: status effects and the ripple pill make each choice feel like it landed.
+- The life feels local: a player in India sees rupees, a metro commute and a call from Amma, not a generic city.
 
 Notifications are capped (see 02) so the fast game clock does not produce spam.
 

@@ -1,4 +1,4 @@
-import type { Needs } from "@sim/shared";
+import type { Needs, StatusEffectKind } from "@sim/shared";
 
 export type MoodState = "exhausted" | "hungry" | "low" | "lonely" | "great" | "okay";
 
@@ -36,30 +36,56 @@ const MOOD_THOUGHTS: Record<MoodState, string[]> = {
   okay: ["Not bad. Not bad at all.", "Wonder what's next.", "Doing alright."],
 };
 
-const REACTIONS: Record<MoodState, string[]> = {
-  exhausted: ["😩 *sigh* …not now, please.", "🥱 Too tired to wave.", "😴 Can it wait?"],
-  hungry: ["🤤 Got any snacks?", "😫 Feed me first.", "🍞 Is that food?"],
-  low: ["😔 Oh. Hi.", "🙁 Not really in the mood.", "😕 Hey…"],
-  lonely: ["🥹 You came to check on me!", "😊 Oh! Company!", "👋 Stay a while?"],
-  great: ["👋 Hey! Great to see you!", "😄 Best day in ages!", "🙌 Hi hi hi!"],
-  okay: ["🙂 Oh, hello!", "👋 Hi there.", "😌 Just getting on with things."],
+/** What a status effect puts in their head. */
+const EFFECT_THOUGHTS: Record<StatusEffectKind, string[]> = {
+  bandaged: ["Ow. Don't laugh, it hurts to laugh.", "What was I thinking?", "Every stair is a negotiation.", "It only hurts when I breathe."],
+  exhausted: ["I could sleep standing up.", "Everything is very far away.", "Just… need… to sit.", "Did I already do this today?"],
+  inspired: ["I know exactly what to do next.", "Why didn't I try this sooner?", "Everything feels possible today.", "Write that down. Quick."],
+  heartbroken: ["It keeps replaying.", "I should have said something else.", "Food tastes like nothing.", "Don't check the phone again."],
 };
 
-const SLEEP_REACTIONS = ["😴 Mmph… five more minutes.", "💤 …go away…", "😪 Shh. Sleeping."];
+const REACTIONS: Record<MoodState, string[]> = {
+  exhausted: ["*sigh* …not now, please.", "Too tired to wave.", "Can it wait?"],
+  hungry: ["Got any snacks?", "Feed me first.", "Is that food?"],
+  low: ["Oh. Hi.", "Not really in the mood.", "Hey…"],
+  lonely: ["You came to check on me!", "Oh! Company!", "Stay a while?"],
+  great: ["Hey! Great to see you!", "Best day in ages!", "Hi hi hi!"],
+  okay: ["Oh, hello!", "Hi there.", "Just getting on with things."],
+};
 
-/** An inner-monologue line. Alternates between what they are doing and how they feel. */
-export function thoughtFor(activityType: string | null, needs: Needs, n: number): string {
-  if (activityType === "sleep") return ACTIVITY_THOUGHTS.sleep![n % 3]!;
+const EFFECT_REACTIONS: Record<StatusEffectKind, string[]> = {
+  bandaged: ["Ow! Careful!", "Gently. Gently!", "That's the sore side."],
+  exhausted: ["Mm? Sorry, I drifted off.", "*yawn* What?", "Five minutes. Please."],
+  inspired: ["I've had an idea!", "Watch this. Just watch.", "Can't stop, I'm on a roll!"],
+  heartbroken: ["…oh. It's you.", "I'm fine. Really.", "Not today."],
+};
+
+const SLEEP_REACTIONS = ["Mmph… five more minutes.", "…go away…", "Shh. Sleeping."];
+
+/**
+ * An inner-monologue line. Lines written for this moment of the story lead; a status
+ * effect takes over half the turns; otherwise it alternates between what they are doing
+ * and how they feel.
+ */
+export function thoughtFor(
+  activityType: string | null,
+  needs: Needs,
+  n: number,
+  storyThoughts: string[] = [],
+  effect?: StatusEffectKind | null,
+): string {
+  if (activityType === "sleep") return storyThoughts[n % Math.max(1, storyThoughts.length)] ?? ACTIVITY_THOUGHTS.sleep![n % 3]!;
+  if (effect && n % 2 === 1) return EFFECT_THOUGHTS[effect][Math.floor(n / 2) % EFFECT_THOUGHTS[effect].length]!;
+  if (storyThoughts.length && n % 3 !== 2) return storyThoughts[Math.floor((n * 2) / 3) % storyThoughts.length]!;
   const mood = moodState(needs);
   const byActivity = (activityType && ACTIVITY_THOUGHTS[activityType]) || MOOD_THOUGHTS.okay;
-  // Strong feelings take over more often than a neutral mood does.
   const feelingTurn = mood === "okay" ? n % 3 === 2 : n % 2 === 1;
   const pool = feelingTurn ? MOOD_THOUGHTS[mood] : byActivity;
   return pool[Math.floor(n / 2) % pool.length]!;
 }
 
 /** What the character says when tapped. */
-export function reactionFor(activityType: string | null, needs: Needs, n: number): string {
-  const pool = activityType === "sleep" ? SLEEP_REACTIONS : REACTIONS[moodState(needs)];
+export function reactionFor(activityType: string | null, needs: Needs, n: number, effect?: StatusEffectKind | null): string {
+  const pool = activityType === "sleep" ? SLEEP_REACTIONS : effect ? EFFECT_REACTIONS[effect] : REACTIONS[moodState(needs)];
   return pool[n % pool.length]!;
 }

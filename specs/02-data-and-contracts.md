@@ -31,6 +31,7 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 | userId | uuid | |
 | parentCharacterId | uuid? | set for a legacy descendant |
 | name, gender, startAgeYears | | |
+| locale | string | country code of a locale pack, default `IN`; `GLOBAL` is the placeless pack. Fixed for the life. See section 7 |
 | traits | json | onboarding answers, see `Traits` below |
 | avatar | json | layered parts: `{ body, skin, hair, hairColor, outfit, accessory }` |
 | portraitUrl | string? | one AI-generated portrait |
@@ -65,6 +66,7 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 | money | int | |
 | healthRisk | number | 0–1 accumulated mortality risk |
 | lowNeedsStreakDays | int | consecutive game days with any critical need |
+| effects | json[] | active status effects: `{ kind, untilSimMinutes, label, sourceDecisionId? }`, `kind` is `bandaged` \| `exhausted` \| `inspired` \| `heartbroken`. Pruned as time advances; a new effect replaces the current one |
 
 ### DayPlan
 | Field | Type | Notes |
@@ -86,10 +88,13 @@ ageYears   = startAgeYears + floor(simDay / GAME_DAYS_PER_YEAR)       // GAME_DA
 | prompt | string | |
 | options | json[] | `{ id, label, risk (low|medium|high), hint }`, 2–3 options |
 | defaultOptionId | string | what the character does if the user is absent |
+| presenter | json | who brings the decision onto the stage: `{ kind, npcId? }`, `kind` is `npc` \| `phone` \| `letter` \| `self` |
+| line | string? | what the presenter says in their speech bubble, at most 90 characters. The full `prompt` is shown when the choice tray opens |
+| defaultOutcome | json? | what happens if the character decides alone: `{ narrative, statDeltas, npcAffinityDeltas, statusEffect? }`. Written with the plan, never fatal. Without one, the fixed consequence by risk level is used |
 | createdAtSimMinutes, expiresAtSimMinutes | int | |
 | status | enum | `pending` \| `chosen` \| `expired_auto` |
 | chosenOptionId | string? | |
-| consequence | json? | `{ narrative, statDeltas, npcAffinityDeltas, factChanges, healthRiskDelta, fatal }` |
+| consequence | json? | `{ narrative, statDeltas, npcAffinityDeltas, factChanges, healthRiskDelta, fatal, statusEffect? }`, where `statusEffect` is `{ kind, days }` with `days` 1 or 2 |
 
 ### Nudge
 `id, characterId, text (from a fixed list in MVP), createdAtSimMinutes, outcome (followed|ignored), eventId`
@@ -124,6 +129,9 @@ One row per provider call, including retries. `estimated` is true when token cou
   - A player choice kills only when the consequence is `fatal` and the chosen option was `high` risk; the cause is `risky_decision`.
   - On death: set `status = deceased`, `diedAtSimMinutes`, `causeOfDeath`; clear the user's active character; close pending decisions; stop advancing. `GenerateObituary` runs on the first `GET /obituary`.
 - Random draws are seeded by `(characterId, simDay, purpose)` so results are reproducible and testable.
+- **Money scale:** money earned and spent by activities is multiplied by the locale pack's `moneyScale` (1 for Global, 25 for India), so amounts are believable in the local currency.
+- **Status effects:** when a decision resolves, its `statusEffect` is stored with an end time of `days × 1440` game minutes from now. If the outcome names none, one is derived: health change of −15 or worse gives `bandaged` for 2 days; energy change of −20 or worse gives `exhausted` for 1 day; mood change of +15 or better gives `inspired` for 1 day; an affinity change of −15 or worse for a partner or friend gives `heartbroken` for 2 days. The first matching rule in that order wins. A decision that expires and is resolved by the character alone creates an effect by the same rules. Effects do not change needs or mortality.
+- `exhausted` is also reported in `/now` whenever energy is below 20, without being stored.
 
 ## 4. AI contracts
 
@@ -241,7 +249,7 @@ At 60 game days per real day, one plan per elapsed game day would mean about 1,8
 
 Identity (demo): the client sends an `x-device-id` header holding a random id it keeps in local storage, and the server keeps one user per device id. Requests without the header share one development user. This is not authentication and must be replaced before any real launch. Every `GET` under a character first advances the simulation to now.
 
-The AI contract inputs for `GenerateDayPlan`, `NarrateMoment`, `ResolveDecision` and `GenerateRecap` also carry the character's `name`; `ResolveDecision` carries the `npcs` list so outcomes can change affinities by id; `GenerateLifeStory` carries `variant` (the re-roll number).
+The AI contract inputs for `GenerateDayPlan`, `NarrateMoment`, `ResolveDecision` and `GenerateRecap` also carry the character's `name`; `ResolveDecision` carries the `npcs` list so outcomes can change affinities by id; `GenerateLifeStory` carries `variant` (the re-roll number). Every contract input also carries `locale`: `{ code, country, currency, promptHook }` (section 7). `GenerateDayPlan` returns `presenter` and `line` for each decision, and `ResolveDecision` may return `statusEffect`.
 
 Without an API key the server uses the mock provider, which answers every contract from a hand-written three-phase life (`server/src/llm/demoLifeStory.ts`). Daily call caps are lifted for the mock, since it costs nothing.
 
@@ -270,3 +278,63 @@ Without an API key the server uses the mock provider, which answers every contra
 Errors: `{ error: { code, message } }`. Codes: `not_found`, `forbidden`, `decision_expired`, `character_deceased`, `reroll_limit`, `active_character_exists`, `generation_failed`.
 
 Writes against a `deceased` character return `409 character_deceased`.
+
+### NotificationEvent
+| Field | Type | Notes |
+|---|---|---|
+| id, userId, characterId | uuid | |
+| kind | enum | `crossroads_open` \| `acted_alone` \| `major_event` |
+| title, body | string | what a push notification would show |
+| decisionId | uuid? | for the two decision kinds |
+| payload | json | for `acted_alone`: `{ prompt, presenterName?, chosenLabel, narrative, ripple }`; for `major_event`: `{ ripple }`. `ripple` is `{ statDeltas, people: [{ name, delta }], effect? }` |
+| dueSimMinutes | int | the game minute it becomes visible: when the decision opens, or when it happened |
+| createdAt, sentAt?, readAt? | timestamp | `sentAt` is set by the push sender; `readAt` when dismissed in the app |
+
+Rules:
+- `crossroads_open` is written with the day plan. It is only shown while its decision is still open.
+- `acted_alone` is written when the engine resolves an expired decision. `major_event` is written for notable events the engine produces on unobserved days. At most six of these are written per advance, the most recent ones.
+- Unread means `readAt` is null and `dueSimMinutes` is not in the future.
+
+### Device (push tokens)
+`userId, token, platform (ios|android|web), updatedAt`, unique on `token`.
+
+Changes to the endpoints above for the living-world redesign:
+
+| Endpoint | Change |
+|---|---|
+| `POST /characters` | body gains `locale` (default `IN`) |
+| `POST /dev/demo-preset` | body gains `locale` (default `IN`); the Quick start toggle sends `IN` or `GLOBAL` |
+| `GET /characters/:id/now` | response gains `locale`, `effects[]` (active status effects, including a derived `exhausted`), `visitors[]` (`{ npcId, name, role }` for the people in the current block and the presenters of pending decisions), and `latestEntry` (`{ title, simMinutes }`, the newest diary line, for the diary handle) |
+| `GET /characters/:id/now` | response also gains `notifications[]`: up to ten unread `NotificationEvent`s, newest first |
+| `POST /notifications/read` | new. Body `{ ids[] }`; marks this user's events read. Returns `{ read }`, the number marked |
+| `POST /devices/push-token` | new. Body `{ token, platform }`; registers or refreshes this device's push token. Returns `{ ok: true }` |
+| `POST /decisions/:id/choose` | response gains `ripple`: `{ statDeltas, people: [{ name, delta }], effect? }`, everything the ripple pill shows, with names resolved |
+
+## 7. Locale packs
+
+A locale pack is data in the shared package, keyed by country code. The client and the server read the same registry.
+
+| Field | Type | Notes |
+|---|---|---|
+| code | string | `IN`, `GLOBAL`, ... |
+| country | string | display name, also used in prompts |
+| flag | string | emoji for the selector |
+| currency | json | `{ code, symbol, numberLocale }`, for example `{ INR, ₹, en-IN }` |
+| moneyScale | number | multiplier for engine money amounts and starting money |
+| cities | string[] | where a life may be set |
+| onboarding | json | `{ values[], interests[], backgrounds[], nameSuggestions[] }` |
+| sceneDressing | json | per `sceneKey`: `{ label?, props? }` overrides |
+| promptHook | string | two to four sentences for the model on how life here differs: names, money, commute, food, family, festivals, typical dilemmas |
+
+Rules:
+- The default locale is `IN`. `GLOBAL` is the fallback pack for any code without one.
+- A code with no pack is still accepted. The server builds its `promptHook` from the country name, uses the Global pack for everything else, and reports the currency to the client in `/now`.
+- The keyless provider needs a hand-written story pack per locale (cast, day plans, crossroads, recap and obituary text). It ships India and Global, and falls back to Global for any other code.
+- All hooks and packs are subject to the shared safety block; a locale never changes the content rules.
+
+India pack, as shipped:
+- Currency ₹ with Indian digit grouping; `moneyScale` 25.
+- Cities: Bengaluru, Pune, Mumbai. Commute by metro, auto or scooty. Chai and filter coffee, a tiffin from home, lunch at a darshini.
+- Cast: a mentor and boss, a best friend, a romantic interest, a rival, and a parent who calls on Sundays.
+- Crossroads drawn from Indian working life and family life, for example: a freelance gig paid in cash; a monsoon ride up a ghat road at dawn (high risk); presenting to the client alone; a first date on the night of the office Diwali party; lending a friend the flat deposit; an onsite offer abroad against ageing parents at home; a cousin's "sure thing" investment against a fixed deposit; meeting a family-arranged match against saying who you are already seeing; and later, bypass surgery (high risk) and a mountain pilgrimage in bad weather (high risk).
+

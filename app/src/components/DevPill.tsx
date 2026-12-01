@@ -1,0 +1,104 @@
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { api } from "../api";
+import { Icon } from "../art/Icons";
+import { colors, fonts, radius, space } from "../theme";
+
+interface Props {
+  characterId: string;
+  onJumped: () => void;
+  /** When set, the popover offers the ready-made lives. */
+  onDemoPreset?: () => void;
+}
+
+/** Real minutes to skip. One real minute is one game hour. */
+const JUMPS = [
+  { label: "+1 hour", realMinutes: 1 },
+  { label: "+1 day", realMinutes: 24 },
+  { label: "+1 week", realMinutes: 24 * 7 },
+  { label: "+1 year", realMinutes: 24 * 25 },
+];
+
+/**
+ * Tester controls, kept out of the way: a small pill on the stage that opens a popover
+ * for skipping game time and switching to a ready-made life.
+ */
+export function DevPill({ characterId, onJumped, onDemoPreset }: Props) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function jump(realMinutes: number) {
+    setBusy(true);
+    setError("");
+    try {
+      await api.timeTravel(characterId, realMinutes);
+      onJumped();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Time travel failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={styles.wrap} pointerEvents="box-none">
+      {open && (
+        <View style={styles.pop} testID="dev-bar">
+          <Text style={styles.label}>{error || "Skip time"}</Text>
+          <View style={styles.grid}>
+            {JUMPS.map((j) => (
+              <Pressable
+                key={j.label}
+                testID={`dev-jump-${j.realMinutes}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Skip ${j.label}`}
+                disabled={busy}
+                onPress={() => jump(j.realMinutes)}
+                style={({ pressed }) => [styles.button, (pressed || busy) && { opacity: 0.55 }]}
+              >
+                <Text style={styles.buttonText}>{j.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {onDemoPreset && (
+            <Pressable
+              testID="demo-open"
+              accessibilityRole="button"
+              accessibilityLabel="Open ready-made lives"
+              disabled={busy}
+              onPress={onDemoPreset}
+              style={({ pressed }) => [styles.button, styles.lives, pressed && { opacity: 0.55 }]}
+            >
+              <Text style={[styles.buttonText, { color: colors.ink }]}>Ready-made lives</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      <Pressable
+        testID="dev-pill"
+        accessibilityRole="button"
+        accessibilityLabel={open ? "Close tester controls" : "Open tester controls"}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((o) => !o)}
+        hitSlop={8}
+        style={[styles.pill, open && { backgroundColor: colors.marigold }]}
+      >
+        <Icon name={open ? "close" : "wrench"} size={13} color={open ? colors.ink : "#FFFFFF"} />
+        <Text style={[styles.pillText, open && { color: colors.ink }]}>Dev</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { position: "absolute", right: space.md, bottom: space.md, alignItems: "flex-end", gap: 6, zIndex: 25 },
+  pill: { flexDirection: "row", alignItems: "center", gap: 5, height: 32, paddingHorizontal: 11, borderRadius: 16, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassLine },
+  pillText: { fontSize: 13, fontFamily: fonts.display, color: "#FFFFFF" },
+  pop: { width: 212, backgroundColor: colors.dev, borderRadius: radius.md, padding: space.md, gap: space.sm, borderWidth: 1, borderColor: colors.glassLine },
+  label: { fontSize: 12, fontFamily: fonts.bodyMedium, color: colors.onGlassMuted },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  button: { width: 91, minHeight: 40, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
+  buttonText: { fontSize: 14, fontFamily: fonts.bodyMedium, color: "#FFFFFF" },
+  lives: { width: "100%", backgroundColor: colors.marigold },
+});

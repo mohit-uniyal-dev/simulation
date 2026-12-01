@@ -4,7 +4,7 @@ import type { CauseOfDeath, Character, ObituaryResponse } from "@sim/shared";
 import { api } from "../api";
 import { Avatar } from "../components/Avatar";
 import { Button, Card, SectionTitle } from "../components/ui";
-import { colors, radius, space } from "../theme";
+import { colors, fonts, radius, space } from "../theme";
 
 interface Props {
   character: Character;
@@ -121,19 +121,19 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   loading: { alignItems: "center", gap: space.md, padding: space.xl },
-  muted: { color: colors.muted, fontSize: 14, textAlign: "center" },
+  muted: { color: colors.muted, fontSize: 14, fontFamily: fonts.body, textAlign: "center" },
   hero: { alignItems: "center", backgroundColor: "#E4DED6", borderRadius: radius.lg, paddingVertical: space.xl, paddingHorizontal: space.lg },
-  inMemory: { fontSize: 12, fontWeight: "700", color: colors.muted, textTransform: "uppercase", letterSpacing: 1, marginTop: space.md },
-  name: { fontSize: 28, fontWeight: "800", color: colors.ink },
-  years: { fontSize: 15, color: colors.muted, marginTop: 2 },
-  causeTag: { alignSelf: "flex-start", fontSize: 13, fontWeight: "700", color: "#FFFFFF", backgroundColor: colors.ink, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: "hidden", marginBottom: space.sm },
-  body: { fontSize: 15, lineHeight: 23, color: colors.ink },
+  inMemory: { fontSize: 12, fontFamily: fonts.bodyMedium, color: colors.muted, textTransform: "uppercase", letterSpacing: 1, marginTop: space.md },
+  name: { fontSize: 28, fontFamily: fonts.display, color: colors.ink },
+  years: { fontSize: 15, fontFamily: fonts.body, color: colors.muted, marginTop: 2 },
+  causeTag: { alignSelf: "flex-start", fontSize: 13, fontFamily: fonts.bodyMedium, color: "#FFFFFF", backgroundColor: colors.ink, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, overflow: "hidden", marginBottom: space.sm },
+  body: { fontSize: 15, fontFamily: fonts.body, lineHeight: 23, color: colors.ink },
   moment: { flexDirection: "row", gap: space.md, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
-  momentAge: { width: 30, fontSize: 16, fontWeight: "800", color: colors.primary, fontVariant: ["tabular-nums"] },
-  momentTitle: { fontSize: 14, fontWeight: "700", color: colors.ink },
-  momentText: { fontSize: 13, color: colors.muted, lineHeight: 19 },
+  momentAge: { width: 30, fontSize: 16, fontFamily: fonts.display, color: colors.primary, fontVariant: ["tabular-nums"] },
+  momentTitle: { fontSize: 14, fontFamily: fonts.bodyMedium, color: colors.ink },
+  momentText: { fontSize: 13, fontFamily: fonts.body, color: colors.muted, lineHeight: 19 },
   stat: { flexDirection: "row", gap: space.md, paddingVertical: 5 },
-  statLabel: { width: 96, fontSize: 13, fontWeight: "600", color: colors.muted },
-  statValue: { flex: 1, fontSize: 14, color: colors.ink },
-  legacy: { fontSize: 14, fontStyle: "italic", color: colors.muted, marginTop: space.md, lineHeight: 20 },
+  statLabel: { width: 96, fontSize: 13, fontFamily: fonts.bodyMedium, color: colors.muted },
+  statValue: { flex: 1, fontSize: 14, fontFamily: fonts.body, color: colors.ink },
+  legacy: { fontSize: 14, fontFamily: fonts.body, fontStyle: "italic", color: colors.muted, marginTop: space.md, lineHeight: 20 },
 });

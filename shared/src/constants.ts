@@ -64,6 +64,10 @@ export const CAUSE_OF_DEATH_CATEGORIES = [
   "story_event",
 ] as const;
 
+export const STATUS_EFFECT_KINDS = ["bandaged", "exhausted", "inspired", "heartbroken"] as const;
+export const PRESENTER_KINDS = ["npc", "phone", "letter", "self"] as const;
+export const NOTIFICATION_KINDS = ["crossroads_open", "acted_alone", "major_event"] as const;
+
 export const ERROR_CODES = [
   "not_found",
   "forbidden",

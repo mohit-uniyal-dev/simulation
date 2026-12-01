@@ -1,7 +1,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { formatMoney, type Ripple, type StatDeltas } from "@sim/shared";
 import { NATIVE } from "../anim";
-import { colors, needColor, radius, space } from "../theme";
+import { Icon, type IconName } from "../art/Icons";
+import { colors, fonts, radius, shadow, space } from "../theme";
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   return <View style={[styles.card, style]}>{children}</View>;
@@ -25,6 +27,7 @@ interface ButtonProps {
   testID?: string;
 }
 
+/** A button with a lower lip that compresses when pressed. */
 export function Button({ label, onPress, variant = "primary", disabled, busy, testID }: ButtonProps) {
   const off = disabled || busy;
   return (
@@ -38,29 +41,31 @@ export function Button({ label, onPress, variant = "primary", disabled, busy, te
         styles.button,
         variant === "primary" && styles.buttonPrimary,
         variant === "secondary" && styles.buttonSecondary,
+        pressed && variant !== "ghost" && styles.buttonPressed,
         off && styles.buttonOff,
-        pressed && { opacity: 0.8 },
       ]}
     >
       {busy ? (
         <ActivityIndicator color={variant === "primary" ? "#FFFFFF" : colors.primary} />
       ) : (
-        <Text style={[styles.buttonLabel, variant !== "primary" && { color: colors.primary }]}>{label}</Text>
+        <Text style={[styles.buttonLabel, variant !== "primary" && { color: colors.primaryDark }]}>{label}</Text>
       )}
     </Pressable>
   );
 }
 
-export function Chip({ label, selected, onPress, swatch }: { label: string; selected: boolean; onPress: () => void; swatch?: string }) {
+export function Chip({ label, selected, onPress, swatch, testID }: { label: string; selected: boolean; onPress: () => void; swatch?: string; testID?: string }) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      aria-selected={selected}
       onPress={onPress}
-      style={[styles.chip, selected && styles.chipSelected]}
+      style={[styles.chip,selected && styles.chipSelected]}
     >
       {swatch ? <View style={[styles.swatch, { backgroundColor: swatch }]} /> : null}
-      <Text style={[styles.chipLabel, selected && { color: colors.primary, fontWeight: "700" }]}>{label}</Text>
+      <Text style={[styles.chipLabel, selected && { color: colors.primaryDark, fontFamily: fonts.bodyMedium }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -84,7 +89,7 @@ export function Scale({ title, low, high, value, onChange }: { title: string; lo
               accessibilityLabel={`${title} ${n} of 5`}
               accessibilityState={{ selected: n === value }}
               onPress={() => onChange(n)}
-              hitSlop={6}
+              hitSlop={8}
               style={[styles.dot, n <= value && styles.dotOn, n === value && styles.dotCurrent]}
             />
           ))}
@@ -95,6 +100,10 @@ export function Scale({ title, low, high, value, onChange }: { title: string; lo
   );
 }
 
+export function ErrorText({ children }: { children: ReactNode }) {
+  return children ? <Text style={styles.error}>{children}</Text> : null;
+}
+
 /** A change to show as a floating badge. A new `id` replays the animation. */
 export interface Burst {
   id: number;
@@ -102,13 +111,13 @@ export interface Burst {
 }
 
 /** A "+6" or "−10" badge that pops, floats up and fades out. */
-export function FloatingDelta({ burst }: { burst?: Burst }) {
+export function FloatingDelta({ burst, label }: { burst?: Burst; label?: (value: number) => string }) {
   const float = useRef(new Animated.Value(1)).current;
   const id = burst?.id;
   useEffect(() => {
     if (id === undefined) return;
     float.setValue(0);
-    Animated.timing(float, { toValue: 1, duration: 2400, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
+    Animated.timing(float, { toValue: 1, duration: 2600, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }).start();
   }, [float, id]);
 
   const value = Math.round(burst?.value ?? 0);
@@ -121,82 +130,87 @@ export function FloatingDelta({ burst }: { burst?: Burst }) {
         {
           opacity: float.interpolate({ inputRange: [0, 0.1, 0.7, 1], outputRange: [0, 1, 1, 0] }),
           transform: [
-            { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [4, -26] }) },
+            { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -34] }) },
             { scale: float.interpolate({ inputRange: [0, 0.12, 0.25, 1], outputRange: [0.6, 1.25, 1, 1] }) },
           ],
         },
       ]}
     >
-      <Text testID="delta-badge" style={[styles.deltaText, value > 0 ? styles.deltaUp : styles.deltaDown]}>
-        {value > 0 ? "+" : "−"}
-        {Math.abs(value).toLocaleString()}
+      <Text testID="delta-badge" style={[styles.deltaText, { backgroundColor: value > 0 ? colors.good : colors.danger }]}>
+        {label ? label(value) : `${value > 0 ? "+" : "−"}${Math.abs(value)}`}
       </Text>
     </Animated.View>
   );
 }
 
-/** A 0-100 bar whose fill glides to each new value. */
-export function NeedBar({ label, icon, value, burst }: { label: string; icon: string; value: number; burst?: Burst }) {
-  const pct = Math.max(0, Math.min(100, value));
-  const fill = useRef(new Animated.Value(pct)).current;
-  useEffect(() => {
-    // Width is a layout property, so this one cannot use the native driver.
-    Animated.timing(fill, { toValue: pct, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [fill, pct]);
+const STAT_LABELS: [keyof StatDeltas, string][] = [
+  ["energy", "Energy"],
+  ["hunger", "Hunger"],
+  ["mood", "Mood"],
+  ["health", "Health"],
+  ["social", "Social"],
+];
 
-  return (
-    <View style={styles.need} accessibilityLabel={`${label} ${Math.round(pct)} of 100`}>
-      <Text style={styles.needLabel}>
-        {icon} {label}
-      </Text>
-      <View style={styles.needTrack}>
-        <Animated.View
-          style={[
-            styles.needFill,
-            { width: fill.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }), backgroundColor: needColor(pct) },
-          ]}
-        />
-      </View>
-      <Text style={styles.needValue}>{Math.round(pct)}</Text>
-      <FloatingDelta burst={burst} />
+const EFFECT_ICON: Record<string, IconName> = { bandaged: "bandage", exhausted: "tired", inspired: "spark", heartbroken: "heartbreak" };
+
+/** The chips that say what a choice changed: needs, money, people and any status effect. */
+export function RippleChips({ ripple, locale, onDark }: { ripple: Ripple; locale: string; onDark?: boolean }) {
+  const chip = (key: string, text: string, tone: "up" | "down" | "effect", icon?: IconName) => (
+    <View
+      key={key}
+      testID="ripple-chip"
+      style={[
+        styles.rippleChip,
+        tone === "up" && { backgroundColor: onDark ? "rgba(47,163,107,0.32)" : colors.goodSoft },
+        tone === "down" && { backgroundColor: onDark ? "rgba(229,72,77,0.34)" : colors.dangerSoft },
+        tone === "effect" && { backgroundColor: onDark ? "rgba(245,165,36,0.32)" : colors.marigoldSoft },
+      ]}
+    >
+      {icon ? <Icon name={icon} size={13} color={onDark ? "#FFFFFF" : colors.ink} /> : null}
+      <Text style={[styles.rippleText, { color: onDark ? "#FFFFFF" : colors.ink }]}>{text}</Text>
     </View>
   );
-}
-
-export function ErrorText({ children }: { children: ReactNode }) {
-  return children ? <Text style={styles.error}>{children}</Text> : null;
+  const sign = (v: number) => (v > 0 ? "+" : "−");
+  const items: ReactNode[] = [];
+  for (const [key, label] of STAT_LABELS) {
+    const v = Math.round(ripple.statDeltas[key] ?? 0);
+    if (v) items.push(chip(key, `${sign(v)}${Math.abs(v)} ${label}`, v > 0 ? "up" : "down"));
+  }
+  const money = Math.round(ripple.statDeltas.money ?? 0);
+  if (money) items.push(chip("money", `${money > 0 ? "+" : ""}${formatMoney(money, locale)}`, money > 0 ? "up" : "down"));
+  for (const p of ripple.people) items.push(chip(`p-${p.name}`, `${p.name} ${sign(p.delta)}${Math.abs(p.delta)}`, p.delta > 0 ? "up" : "down"));
+  if (ripple.effect) items.push(chip("effect", ripple.effect.label, "effect", EFFECT_ICON[ripple.effect.kind]));
+  if (items.length === 0) return <Text style={[styles.hint, onDark && { color: colors.onGlassMuted }]}>Nothing much changed.</Text>;
+  return <View style={styles.rippleRow}>{items}</View>;
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.card, borderRadius: radius.md, padding: space.lg, borderWidth: 1, borderColor: colors.line },
+  card: { backgroundColor: colors.card, borderRadius: radius.md, padding: space.lg, ...shadow(1) },
   sectionRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: space.sm },
-  sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.ink },
-  hint: { fontSize: 12, color: colors.muted },
-  button: { minHeight: 46, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
-  buttonPrimary: { backgroundColor: colors.primary },
-  buttonSecondary: { backgroundColor: colors.primarySoft },
+  sectionTitle: { fontSize: 19, lineHeight: 26, fontFamily: fonts.display, color: colors.ink, flexShrink: 1 },
+  hint: { fontSize: 12, color: colors.muted, fontFamily: fonts.body },
+  button: { minHeight: 50, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  buttonPrimary: { backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryDark },
+  buttonSecondary: { backgroundColor: colors.primarySoft, borderBottomWidth: 4, borderBottomColor: "#BFE3E4" },
+  buttonPressed: { borderBottomWidth: 1, transform: [{ translateY: 3 }] },
   buttonOff: { opacity: 0.45 },
-  buttonLabel: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  buttonLabel: { color: "#FFFFFF", fontSize: 17, fontFamily: fonts.display },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 9, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card },
   chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  chipLabel: { fontSize: 14, color: colors.ink },
+  chipLabel: { fontSize: 14, color: colors.ink, fontFamily: fonts.body },
   swatch: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: "#00000022" },
-  scaleTitle: { fontSize: 14, fontWeight: "600", color: colors.ink, marginBottom: 6 },
+  scaleTitle: { fontSize: 14, fontFamily: fonts.bodyMedium, color: colors.ink, marginBottom: 6 },
   scaleRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
   scaleEnd: { width: 72 },
   scaleDots: { flex: 1, flexDirection: "row", justifyContent: "space-between" },
-  dot: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card },
+  dot: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card },
   dotOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   dotCurrent: { backgroundColor: colors.primary },
-  need: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: 6 },
-  needLabel: { width: 92, fontSize: 13, color: colors.ink },
-  needTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.line, overflow: "hidden" },
-  needFill: { height: 10, borderRadius: 5 },
-  needValue: { width: 28, textAlign: "right", fontSize: 12, color: colors.muted, fontVariant: ["tabular-nums"] },
-  delta: { position: "absolute", right: 34, top: -8 },
-  deltaText: { fontSize: 13, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: "hidden" },
-  deltaUp: { color: "#FFFFFF", backgroundColor: colors.good },
-  deltaDown: { color: "#FFFFFF", backgroundColor: colors.danger },
-  error: { color: colors.danger, fontSize: 13, marginTop: space.sm },
+  error: { color: colors.danger, fontSize: 13, marginTop: space.sm, fontFamily: fonts.body },
+  delta: { position: "absolute", alignSelf: "center", top: -14, zIndex: 5 },
+  deltaText: { fontSize: 13, fontFamily: fonts.display, color: "#FFFFFF", paddingHorizontal: 8, paddingVertical: 1, borderRadius: 10, overflow: "hidden", fontVariant: ["tabular-nums"] },
+  rippleRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  rippleChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
+  rippleText: { fontSize: 13, fontFamily: fonts.bodyMedium, fontVariant: ["tabular-nums"] },
 });

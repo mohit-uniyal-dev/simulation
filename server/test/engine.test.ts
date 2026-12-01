@@ -35,6 +35,7 @@ const freshState = (over: Partial<EngineState> = {}): EngineState => ({
   healthRisk: 0,
   lowNeedsStreakDays: 0,
   currentActivity: null,
+  effects: [],
   ...over,
 });
 

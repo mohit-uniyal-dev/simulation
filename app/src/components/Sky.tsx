@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { Animated, StyleSheet, View } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 import { scatter, useCycle, usePulse } from "../anim";
 import { skyAt } from "../sky";
 
@@ -17,17 +18,11 @@ interface Props {
 function Cloud({ index, width, height, moving, animated, scale }: { index: number; width: number; height: number; moving: boolean; animated: boolean; scale: number }) {
   const duration = (moving ? 14000 : 52000) * (0.8 + scatter(index, 1) * 0.6);
   const progress = useCycle(duration, scatter(index, 2), animated);
-  const w = (46 + scatter(index, 3) * 30) * scale;
+  const w = (60 + scatter(index, 3) * 40) * scale;
   const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [-w, width + w] });
   return (
     <Animated.View
-      style={{
-        position: "absolute",
-        top: height * (0.08 + scatter(index, 4) * 0.42),
-        left: 0,
-        opacity: 0.85,
-        transform: [{ translateX }],
-      }}
+      style={{ position: "absolute", top: height * (0.1 + scatter(index, 4) * 0.4), left: 0, opacity: 0.9, transform: [{ translateX }] }}
     >
       <View style={{ width: w, height: w * 0.3, borderRadius: w * 0.15, backgroundColor: "#FFFFFF" }} />
       <View style={{ position: "absolute", left: w * 0.18, top: -w * 0.16, width: w * 0.36, height: w * 0.36, borderRadius: w * 0.18, backgroundColor: "#FFFFFF" }} />
@@ -38,13 +33,13 @@ function Cloud({ index, width, height, moving, animated, scale }: { index: numbe
 
 function Star({ index, width, height, animated }: { index: number; width: number; height: number; animated: boolean }) {
   const twinkle = usePulse(900 + scatter(index, 5) * 1600, animated);
-  const size = 1.5 + scatter(index, 6) * 2;
+  const size = 1.5 + scatter(index, 6) * 2.5;
   return (
     <Animated.View
       style={{
         position: "absolute",
         left: scatter(index, 7) * width,
-        top: scatter(index, 8) * height * 0.8,
+        top: scatter(index, 8) * height * 0.75,
         width: size,
         height: size,
         borderRadius: size,
@@ -55,14 +50,15 @@ function Star({ index, width, height, animated }: { index: number; width: number
   );
 }
 
-/** The sky for a moment of the day: a banded gradient, sun or moon, drifting clouds and twinkling stars. */
+/** The sky for a moment of the day: a banded gradient, a sun or moon, drifting clouds and twinkling stars. */
 export const Sky = memo(function Sky({ minuteOfDay, width, height, compact, moving = false, animated = true }: Props) {
   // Quantised to 10 game minutes so the gradient is not recomputed every second.
-  const sky = skyAt(Math.floor(minuteOfDay / 10) * 10, compact ? 6 : 14);
-  const cloudCount = compact ? 1 : 3;
-  const starCount = compact ? 5 : 16;
-  const bodySize = compact ? 16 : 30;
+  const sky = skyAt(Math.floor(minuteOfDay / 10) * 10, compact ? 6 : 18);
+  const cloudCount = compact ? 1 : 4;
+  const starCount = compact ? 5 : 26;
+  const body = compact ? 16 : 44;
   const cloudOpacity = 1 - sky.darkness * 1.5;
+  const isSun = sky.body.kind === "sun";
 
   return (
     <View style={[styles.sky, { width, height }]} pointerEvents="none">
@@ -76,21 +72,28 @@ export const Sky = memo(function Sky({ minuteOfDay, width, height, compact, movi
           ))}
         </View>
       )}
-      <Text
-        style={{
-          position: "absolute",
-          left: (sky.body.x / 100) * width - bodySize / 2,
-          top: (sky.body.y / 100) * height - bodySize / 2,
-          fontSize: bodySize,
-          lineHeight: bodySize * 1.2,
-        }}
+      <View
+        style={{ position: "absolute", left: (sky.body.x / 100) * width - body, top: (sky.body.y / 100) * height - body, width: body * 2, height: body * 2 }}
       >
-        {sky.body.emoji}
-      </Text>
+        <Svg width="100%" height="100%" viewBox="0 0 100 100">
+          {isSun ? (
+            <>
+              <Circle cx="50" cy="50" r="46" fill="#FFE9A8" opacity={0.25} />
+              <Circle cx="50" cy="50" r="34" fill="#FFE08A" opacity={0.45} />
+              <Circle cx="50" cy="50" r="24" fill="#FFD25F" />
+            </>
+          ) : (
+            <>
+              <Circle cx="50" cy="50" r="40" fill="#FFFFFF" opacity={0.12} />
+              <Path d="M60 26a26 26 0 1 0 14 40 21 21 0 0 1-14-40z" fill="#FBF3D6" />
+            </>
+          )}
+        </Svg>
+      </View>
       {cloudOpacity > 0.05 && (
         <View style={[styles.fill, { opacity: cloudOpacity }]}>
           {Array.from({ length: cloudCount }, (_, i) => (
-            <Cloud key={i} index={i} width={width} height={height} moving={moving} animated={animated} scale={compact ? 0.4 : 1} />
+            <Cloud key={i} index={i} width={width} height={height} moving={moving} animated={animated} scale={compact ? 0.35 : 1} />
           ))}
         </View>
       )}

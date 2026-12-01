@@ -40,8 +40,11 @@ const ACTIVITY_VERBS: Record<ActivityType, string> = {
   rest: "Resting",
 };
 
+const ON_THE_MOVE: ActivityType[] = ["commute"];
+
 export function routineTitle(activityType: ActivityType, location: string, note: string): string {
-  return note ? `${note} (${location})` : `${ACTIVITY_VERBS[activityType]} at ${location}`;
+  if (note) return `${note} (${location})`;
+  return `${ACTIVITY_VERBS[activityType]} ${ON_THE_MOVE.includes(activityType) ? "on" : "at"} ${location}`;
 }
 
 /** Used when NarrateMoment is unavailable or over its cap. */
